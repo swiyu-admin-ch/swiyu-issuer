@@ -4,16 +4,23 @@ import ch.admin.bj.swiyu.dpop.DpopConstants;
 import ch.admin.bj.swiyu.issuer.common.config.ApplicationProperties;
 import ch.admin.bj.swiyu.issuer.common.config.SdjwtProperties;
 import ch.admin.bj.swiyu.issuer.common.exception.ConfigurationException;
+import ch.admin.bj.swiyu.issuer.common.exception.ResourceGoneException;
 import ch.admin.bj.swiyu.issuer.common.profile.SwissProfileVersions;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.ConfigurationOverride;
+import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialManagement;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialOffer;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialOfferMetadata;
+import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialOfferStatusType;
+import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialStatusManagementType;
 import ch.admin.bj.swiyu.issuer.domain.openid.metadata.CredentialConfiguration;
 import ch.admin.bj.swiyu.issuer.domain.openid.metadata.IssuerMetadata;
 import ch.admin.bj.swiyu.issuer.dto.oid4vci.OAuthAuthorizationServerMetadataDto;
 import ch.admin.bj.swiyu.issuer.service.credential.OpenIdIssuerConfiguration;
 import ch.admin.bj.swiyu.issuer.service.enc.JweService;
 import ch.admin.bj.swiyu.issuer.service.management.CredentialManagementService;
+import ch.admin.bj.swiyu.issuer.service.offer.CredentialOfferValidationService;
+import ch.admin.bj.swiyu.issuer.service.persistence.CredentialPersistenceService;
+import ch.admin.bj.swiyu.issuer.service.statuslist.StatusListOrchestrator;
 import ch.admin.bj.swiyu.jwssignatureservice.factory.strategy.KeyStrategyException;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSSigner;
@@ -24,9 +31,13 @@ import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.*;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
@@ -48,6 +59,19 @@ class MetadataServiceTest {
     private ConfigurationOverride override;
     private ApplicationProperties applicationProperties;
     private IssuerMetadata defaultTestIssuerMetadata;
+
+    /**
+     * Provides every state in which the tenant metadata is no longer available.
+     * EXPIRED and CANCELLED are terminal offer states, while REVOKED is tracked on the
+     * credential management of an issued offer.
+     */
+    static Stream<Arguments> goneCredentialOfferStates() {
+        return Stream.of(
+                Arguments.of("EXPIRED", CredentialOfferStatusType.EXPIRED, CredentialStatusManagementType.INIT),
+                Arguments.of("CANCELLED", CredentialOfferStatusType.CANCELLED, CredentialStatusManagementType.INIT),
+                Arguments.of("REVOKED", CredentialOfferStatusType.ISSUED, CredentialStatusManagementType.REVOKED)
+        );
+    }
 
     @BeforeEach
     void setUp() {
@@ -173,7 +197,6 @@ class MetadataServiceTest {
         assertTrue(result.preauthorized_grant_anonymous_access_supported());
     }
 
-
     @Test
     void getMetadata_whenOverriding_shouldNotAlterDefault() {
         // Test that when using Metadata override is used that the default values are not overridden
@@ -246,6 +269,86 @@ class MetadataServiceTest {
         assertThatThrownBy(() -> metadataService.getSignedIssuerMetadataWithTS())
                 .as("JOSEException during signing should be wrapped in a ConfigurationException")
                 .isInstanceOf(ConfigurationException.class);
+    }
+
+    /**
+     * Verifies that the signed OAuth authorization server metadata is not served once the
+     * tenant's credential offer reached a terminal state, i.e. that the
+     * {@link ResourceGoneException} raised while resolving the offer is propagated.
+     */
+    @ParameterizedTest(name = "offer state {0}")
+    @MethodSource("goneCredentialOfferStates")
+    void getSignedOAuthAuthorizationServerMetadata_throwsResourceGoneException_whenTenantOfferIsGone(
+            String state, CredentialOfferStatusType offerStatus, CredentialStatusManagementType managementStatus) {
+        var tenantId = UUID.randomUUID();
+        var svc = createTestMetadataServiceForOffer(createCredentialOfferInState(offerStatus, managementStatus));
+
+        assertThatThrownBy(() -> svc.getSignedOAuthAuthorizationServerMetadata(tenantId))
+                .as("state %s must be reported as gone", state)
+                .isInstanceOf(ResourceGoneException.class)
+                .hasMessageContaining(tenantId.toString())
+                .hasMessageContaining("no longer available");
+    }
+
+    /**
+     * Verifies that the tenant issuer metadata with trust statements is not served once the
+     * tenant's credential offer reached a terminal state, i.e. that the
+     * {@link ResourceGoneException} raised while resolving the offer is propagated.
+     */
+    @ParameterizedTest(name = "offer state {0}")
+    @MethodSource("goneCredentialOfferStates")
+    void getSignedIssuerMetadataWithTS_throwsResourceGoneException_whenTenantOfferIsGone(
+            String state, CredentialOfferStatusType offerStatus, CredentialStatusManagementType managementStatus) {
+        var tenantId = UUID.randomUUID();
+        var svc = createTestMetadataServiceForOffer(createCredentialOfferInState(offerStatus, managementStatus));
+
+        assertThatThrownBy(() -> svc.getSignedIssuerMetadataWithTS(tenantId))
+                .as("state %s must be reported as gone", state)
+                .isInstanceOf(ResourceGoneException.class)
+                .hasMessageContaining(tenantId.toString())
+                .hasMessageContaining("no longer available");
+    }
+
+    /**
+     * Builds a {@link MetadataService} backed by a real {@link CredentialManagementService} whose
+     * persistence layer returns the given offer. This exercises the production code that raises the
+     * {@link ResourceGoneException} instead of stubbing the exception on a mock.
+     */
+    private MetadataService createTestMetadataServiceForOffer(CredentialOffer offer) {
+        var persistenceService = mock(CredentialPersistenceService.class);
+        when(persistenceService.findCredentialOfferByMetadataTenantId(any())).thenReturn(offer);
+
+        var credentialManagement = new CredentialManagementService(
+                mock(IssuerMetadata.class),
+                applicationProperties,
+                mock(CredentialOfferValidationService.class),
+                mock(CredentialStateService.class),
+                mock(CredentialOfferExpirationService.class),
+                persistenceService,
+                mock(StatusListOrchestrator.class),
+                new ObjectMapper()
+        );
+
+        return new MetadataService(openIdIssuerConfiguration, credentialManagement, jwsSignatureFacade, jweService,
+                sdjwtProperties, applicationProperties, new ObjectMapper(), Optional.empty());
+    }
+
+    private CredentialOffer createCredentialOfferInState(
+            CredentialOfferStatusType offerStatus,
+            CredentialStatusManagementType managementStatus) {
+        var management = CredentialManagement.builder()
+                .id(UUID.randomUUID())
+                .credentialManagementStatus(managementStatus)
+                .build();
+
+        var offer = CredentialOffer.builder()
+                .id(UUID.randomUUID())
+                .credentialStatus(offerStatus)
+                .metadataCredentialSupportedId(List.of("test"))
+                .preAuthorizedCode(UUID.randomUUID())
+                .build();
+        offer.setCredentialManagement(management);
+        return offer;
     }
 
     private JWSSigner createDummySigner() throws JOSEException {
