@@ -321,4 +321,8 @@ public class CredentialOffer {
     public void incrementTxCodeRetries() {
         txCodeRetries++;
     }
+
+    public boolean isOfferReady() {
+        return this.getCredentialStatus() == CredentialOfferStatusType.READY;
+    }
 }

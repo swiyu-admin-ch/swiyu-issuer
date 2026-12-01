@@ -4,6 +4,8 @@ import ch.admin.bj.swiyu.issuer.common.config.ApplicationProperties;
 import ch.admin.bj.swiyu.issuer.common.exception.BadRequestException;
 import ch.admin.bj.swiyu.issuer.domain.openid.credentialrequest.CredentialRequestClass;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
@@ -143,5 +145,24 @@ class CredentialOfferTest {
     void testGetConfigurationOverrideReturnsDefaultIfNull() {
         CredentialOffer offer = CredentialOffer.builder().build();
         assertNotNull(offer.getConfigurationOverride());
+    }
+
+    @ParameterizedTest
+    @EnumSource(CredentialOfferStatusType.class)
+    void isOfferReady_givenCredentialStatus_returnsTrueOnlyForReady(CredentialOfferStatusType status) {
+        CredentialOffer offer = CredentialOffer.builder()
+                .credentialStatus(status)
+                .build();
+
+        assertEquals(status == CredentialOfferStatusType.READY, offer.isOfferReady());
+    }
+
+    @Test
+    void isOfferReady_withNullCredentialStatus_returnsFalse() {
+        CredentialOffer offer = CredentialOffer.builder()
+                .credentialStatus(null)
+                .build();
+
+        assertFalse(offer.isOfferReady());
     }
 }

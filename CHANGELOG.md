@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The deferred credential endpoint now expires a credential offer before checking whether it is still processable.
+  An offer whose `offer_expiration_timestamp` has passed is transitioned to `EXPIRED` and persisted, so the request is
+  rejected with `400 credential_request_denied` instead of a deferred response, and the offer is cleaned up immediately
+  instead of being left for the expiration scheduler.
+
 ### Removed
 
 - Removed Error Callbacks. These were only triggered in the case that the Holder Key Binding was invalid. `(#1394)`

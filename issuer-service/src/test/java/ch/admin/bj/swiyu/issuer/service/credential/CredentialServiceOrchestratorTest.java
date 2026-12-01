@@ -14,6 +14,7 @@ import ch.admin.bj.swiyu.issuer.dto.oid4vci.DeferredCredentialEndpointRequestDto
 import ch.admin.bj.swiyu.issuer.dto.oid4vci.OAuthTokenDto;
 import ch.admin.bj.swiyu.issuer.dto.oid4vci.issuance.CreateCredentialRequestDto;
 import ch.admin.bj.swiyu.issuer.dto.oid4vci.issuance.ProofsDto;
+import ch.admin.bj.swiyu.issuer.service.CredentialOfferExpirationService;
 import ch.admin.bj.swiyu.issuer.service.MetadataService;
 import ch.admin.bj.swiyu.issuer.service.OAuthService;
 import ch.admin.bj.swiyu.issuer.service.SdJwtCredential;
@@ -66,6 +67,7 @@ class CredentialServiceOrchestratorTest {
     private ApplicationEventPublisher applicationEventPublisher;
     private OAuthService oAuthService;
     private CredentialStateMachine credentialStateMachine;
+    private CredentialOfferExpirationService credentialOfferExpirationService;
 
     @BeforeEach
     void setUp() throws IOException {
@@ -81,6 +83,7 @@ class CredentialServiceOrchestratorTest {
         BusinessIssuerRenewalApiClient renewalApiClient = Mockito.mock(BusinessIssuerRenewalApiClient.class);
         credentialStateMachine = Mockito.mock(CredentialStateMachine.class);
         MetadataService metadataService = Mockito.mock(MetadataService.class);
+        credentialOfferExpirationService = Mockito.mock(CredentialOfferExpirationService.class);
 
         mockCredentialStateMachine(credentialStateMachine);
 
@@ -114,7 +117,8 @@ class CredentialServiceOrchestratorTest {
                 jweService,
                 oAuthService,
                 eventProducerService,
-                credentialStateMachine);
+                credentialStateMachine,
+                credentialOfferExpirationService);
         var credentialIssuanceService = new CredentialIssuanceService(
                 oAuthService,
                 credentialEnvelopeService,
@@ -569,25 +573,35 @@ class CredentialServiceOrchestratorTest {
     }
 
     @Test
-    void createCredentialFromDeferredRequest_withExpiredOffer_throwsOAuthException() {
+    void createCredentialFromDeferredRequest_withExpiredDeferredOffer_throwsOid4vcException() {
+        // GIVEN a valid access token and a DEFERRED offer whose expiration timestamp has passed
         UUID accessToken = UUID.randomUUID();
         UUID transactionId = UUID.randomUUID();
-        var expirationTimeStamp = now().minusSeconds(1).getEpochSecond();
+        var expiredTimeStamp = now().minusSeconds(1).getEpochSecond();
         DeferredCredentialEndpointRequestDto deferredRequest = new DeferredCredentialEndpointRequestDto(transactionId, null);
+        var offer = getCredentialOffer(CredentialOfferStatusType.DEFERRED, expiredTimeStamp, offerData, UUID.randomUUID(), null, transactionId);
         var mgmt = CredentialManagement.builder()
                 .accessToken(accessToken)
-                .accessTokenExpirationTimestamp(expirationTimeStamp)
+                .accessTokenExpirationTimestamp(now().plusSeconds(600).getEpochSecond())
+                .credentialOffers(Set.of(offer))
                 .build();
-        var offer = getCredentialOffer(CredentialOfferStatusType.READY, expirationTimeStamp, offerData, UUID.randomUUID(), null, transactionId);
         offer.setCredentialManagement(mgmt);
-        mgmt.setCredentialOffers(Set.of(offer));
 
         when(credentialManagementRepository.findByAccessToken(accessToken)).thenReturn(Optional.of(mgmt));
-        var accessTokenString = accessToken.toString();
-        var exception = assertThrows(OAuthException.class, () -> credentialServiceOrchestrator.createCredentialFromDeferredRequest(deferredRequest, accessTokenString));
+        when(credentialOfferExpirationService.isExpired(offer)).thenReturn(true);
+        when(credentialOfferExpirationService.expireOffer(offer.getId())).thenReturn(true);
 
-        assertEquals(OAuthError.INVALID_TOKEN, exception.getError());
-        assertEquals("Invalid accessToken", exception.getMessage());
+        // WHEN
+        var accessTokenString = accessToken.toString();
+        var exception = assertThrows(Oid4vcException.class,
+                () -> credentialServiceOrchestrator.createCredentialFromDeferredRequest(deferredRequest, accessTokenString));
+
+        // THEN the offer is expired in its own transaction and the request is rejected
+        assertEquals(CREDENTIAL_REQUEST_DENIED, exception.getError());
+        assertEquals("The credential cannot be issued anymore, the offer was either cancelled or expired", exception.getMessage());
+        assertEquals(CredentialOfferStatusType.EXPIRED, exception.getContext().get("status"));
+        verify(credentialOfferExpirationService).expireOffer(offer.getId());
+        verify(credentialStateMachine, never()).sendEventAndUpdateStatus(offer, CredentialStateMachineConfig.CredentialOfferEvent.ISSUE);
     }
 
     @ParameterizedTest

@@ -60,8 +60,14 @@ public class CredentialOfferExpirationService {
         return isExpired(offer) ? stateService.expireOfferAndPublish(offer) : offer;
     }
 
-    // expire if offer is in an expirable state and timestamp is in past
-    private boolean isExpired(CredentialOffer offer) {
+    /**
+     * Checks whether the offer has to be expired, i.e. it is still in an expirable state and its expiration timestamp
+     * lies in the past.
+     *
+     * @param offer the offer to check
+     * @return {@code true} if the offer has to be expired
+     */
+    public boolean isExpired(CredentialOffer offer) {
         return CredentialOfferStatusType.getExpirableStates().contains(offer.getCredentialStatus())
                 && offer.hasExpirationTimeStampPassed();
     }
