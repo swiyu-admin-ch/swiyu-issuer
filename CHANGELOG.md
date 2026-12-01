@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Unmaintained VC relationships no longer attempt to use potentially deleted keys from HSM to sign issuer metadata.
+  Instead, a 410 GONE message will be displayed to inform the wallet that with that tenant id no new signed metadata can
+  be fetched. `(#1651)`
+
 ### Removed
 
 - Removed Error Callbacks. These were only triggered in the case that the Holder Key Binding was invalid. `(#1394)`

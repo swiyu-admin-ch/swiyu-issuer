@@ -502,10 +502,11 @@ public class CredentialManagementService {
      * {@code null} if no override is set
      * @throws ResourceNotFoundException if no credential offer exists for the
      *                                   provided tenant id
+     * @throws ResourceGoneException     if the credential has been revoked, the offer has expired or was cancelled
      */
     @Transactional
     public ConfigurationOverride getConfigurationOverrideByTenantId(UUID tenantId) {
-        var offer = persistenceService.findCredentialOfferByMetadataTenantId(tenantId);
+        var offer = getCredentialOfferByTenantId(tenantId);
         return offer.getConfigurationOverride();
     }
 
@@ -525,8 +526,8 @@ public class CredentialManagementService {
     public CredentialOffer getCredentialOfferByTenantId(UUID tenantId) {
         var offer = persistenceService.findCredentialOfferByMetadataTenantId(tenantId);
 
-        if (offer.getCredentialStatus() == CredentialOfferStatusType.CANCELLED
-                || offer.getCredentialStatus() == CredentialOfferStatusType.EXPIRED) {
+        if (CredentialStatusManagementType.REVOKED.equals(offer.getCredentialManagement().getCredentialManagementStatus())
+                || CredentialOfferStatusType.getUnissuedTerminalStates().contains(offer.getCredentialStatus())) {
             throw new ResourceGoneException(
                     "Credential offer for tenant %s is %s and therefore no longer available"
                             .formatted(tenantId, offer.getCredentialStatus()));
