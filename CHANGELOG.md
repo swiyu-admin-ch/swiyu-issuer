@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Blank `key_id` / `key_pin` in a `configuration_override` fall back to the defaults. `(#1654)`
 - A `configuration_override` without `issuer_did` now finds the matching signing key. `(#1654)`
 
+### Security
+
+- Updated Spring Boot to `4.1.3` (Spring Framework `7.0.11`, Spring Security `7.1.3`) and PostgreSQL JDBC driver to
+  `42.7.15` to fix several critical and high Snyk findings.
+
 # [5.1.1] - 2026-11-25
 
 ## Security
