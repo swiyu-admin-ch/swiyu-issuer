@@ -119,8 +119,9 @@ public class ApplicationProperties {
      * verification method different from the default one but no key_id, and no configured signing key matches.
      * Only enable this if the verification method of the override references the public key of the default HSM key
      * in the DID document; otherwise the issued JWTs cannot be verified.
+     * Defaults to {@code false}.
      */
-    private boolean allowDefaultHsmKeyFallback = false;
+    private boolean allowDefaultHsmKeyFallback;
 
     @NotNull
     private int acceptableProofTimeWindowSeconds;
