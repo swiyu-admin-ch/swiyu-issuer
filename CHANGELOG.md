@@ -9,15 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- New boolean flag `ALLOW_DEFAULT_HSM_KEY_FALLBACK` (default `false`). If enabled, a `configuration_override` with a
-  custom `verification_method` but without `key_id` is signed with the default HSM key (`HSM_KEY_ID` / `HSM_KEY_PIN`)
-  when no configured signing key matches, instead of failing with "No signing key found". Only enable it if that
-  verification method references the public key of the default HSM key in the DID document.
+- New flag `ALLOW_DEFAULT_HSM_KEY_FALLBACK` (default `false`): a `configuration_override` without `key_id` is signed
+  with the default HSM key. See README for details. `(#1654)`
 
 ### Fixed
 
-- Blank `key_id` / `key_pin` values in a `configuration_override` are treated like null and fall back to the
-  default `HSM_KEY_ID` / `HSM_KEY_PIN`.
+- Blank `key_id` / `key_pin` in a `configuration_override` fall back to the defaults. `(#1654)`
+- A `configuration_override` without `issuer_did` now finds the matching signing key. `(#1654)`
 
 # [5.1.1] - 2026-11-25
 

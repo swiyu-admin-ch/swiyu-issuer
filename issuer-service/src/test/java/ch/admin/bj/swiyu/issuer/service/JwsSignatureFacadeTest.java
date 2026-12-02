@@ -219,6 +219,37 @@ class JwsSignatureFacadeTest {
     }
 
     @Test
+    void createSigner_withVerificationMethodOverride_withHSM_withoutKeyIdAndIssuerDid_prefersMatchingSigningKey() throws Exception {
+        applicationProperties.setAllowDefaultHsmKeyFallback(true);
+        SignatureConfigurationWithHsm cfg = baseConfiguration(baseConfigKeyId);
+        var otherVerificationMethod = baseConfigKeyId + "-other";
+        cfg.setHsm(hsmProperties("default-hsm-key"));
+        cfg.setSigningKeys(List.of(keySignatureConfiguration(otherVerificationMethod)));
+
+        ConfigurationOverride override = new ConfigurationOverride(null, otherVerificationMethod, null, null);
+        assertDoesNotThrow(() -> facade.createSigner(cfg, override));
+
+        ArgumentCaptor<SignatureConfigurationDto> captor = ArgumentCaptor.forClass(SignatureConfigurationDto.class);
+        verify(jwsSignatureService).createSigner(captor.capture(), isNull(), isNull());
+        assertThat(captor.getValue().getVerificationMethod()).isEqualTo(otherVerificationMethod);
+        assertThat(captor.getValue().getHsm()).isNull();
+    }
+
+    @Test
+    void createSigner_withVerificationMethodOverride_withoutIssuerDid_fallbackDisabled_usesMatchingSigningKey() throws Exception {
+        SignatureConfigurationWithHsm cfg = baseConfiguration(baseConfigKeyId);
+        var otherVerificationMethod = baseConfigKeyId + "-other";
+        cfg.setSigningKeys(List.of(keySignatureConfiguration(otherVerificationMethod)));
+
+        ConfigurationOverride override = new ConfigurationOverride(null, otherVerificationMethod, null, null);
+        assertDoesNotThrow(() -> facade.createSigner(cfg, override));
+
+        ArgumentCaptor<SignatureConfigurationDto> captor = ArgumentCaptor.forClass(SignatureConfigurationDto.class);
+        verify(jwsSignatureService).createSigner(captor.capture(), isNull(), isNull());
+        assertThat(captor.getValue().getVerificationMethod()).isEqualTo(otherVerificationMethod);
+    }
+
+    @Test
     void createSigner_withBlankKeyIdAndKeyPin_withHSM_passesNullToUseDefaults() throws Exception {
         applicationProperties.setAllowDefaultHsmKeyFallback(true);
         SignatureConfigurationWithHsm cfg = baseConfiguration(baseConfigKeyId);

@@ -2,6 +2,7 @@ package ch.admin.bj.swiyu.issuer.service;
 
 import ch.admin.bj.swiyu.issuer.common.config.ApplicationProperties;
 import ch.admin.bj.swiyu.issuer.common.config.HSMProperties;
+import ch.admin.bj.swiyu.issuer.common.config.KeyOnlySignatureConfiguration;
 import ch.admin.bj.swiyu.issuer.common.config.SignatureConfiguration;
 import ch.admin.bj.swiyu.issuer.common.config.SignatureConfigurationWithHsm;
 import ch.admin.bj.swiyu.issuer.common.exception.ConfigurationException;
@@ -104,7 +105,7 @@ public class JwsSignatureFacade {
         }
 
         // handles signing keys from application config file
-        Optional<SignatureConfiguration> signingKey = findMatchingSigningKey(baseConfig, override.issuerDid(), verificationMethod);
+        Optional<KeyOnlySignatureConfiguration> signingKey = findMatchingSigningKey(baseConfig, override.issuerDid(), verificationMethod);
         if (signingKey.isPresent()) {
             return signingKey.get();
         }
@@ -119,19 +120,22 @@ public class JwsSignatureFacade {
         throw new ConfigurationException("No signing key found for verification method: " + verificationMethod);
     }
 
-    private Optional<SignatureConfiguration> findMatchingSigningKey(SignatureConfigurationWithHsm baseConfig, String issuerDid, String verificationMethod) {
-        if (issuerDid == null || verificationMethod == null || !baseConfig.supportsSigningKeys()) {
+    /**
+     * Searches the signing keys from the application config for one with the given verification method.
+     * The issuer DID is not required for the lookup; it is only used to warn about a mismatching DID.
+     */
+    private Optional<KeyOnlySignatureConfiguration> findMatchingSigningKey(SignatureConfigurationWithHsm baseConfig, String issuerDid, String verificationMethod) {
+        if (verificationMethod == null || !baseConfig.supportsSigningKeys()) {
             return Optional.empty();
         }
 
         // warn if verification method does not start with the same did
-        if (!verificationMethod.startsWith(issuerDid)) {
+        if (issuerDid != null && !verificationMethod.startsWith(issuerDid)) {
             log.warn("Verification method {} does not start with issuer DID: {}", verificationMethod, issuerDid);
         }
 
         return baseConfig.getSigningKeys().stream()
                 .filter(key -> key.getVerificationMethod().equals(verificationMethod))
-                .map(SignatureConfiguration.class::cast)
                 .findFirst();
     }
 
