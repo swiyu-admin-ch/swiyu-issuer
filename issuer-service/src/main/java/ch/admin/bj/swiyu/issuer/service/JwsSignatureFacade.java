@@ -1,5 +1,6 @@
 package ch.admin.bj.swiyu.issuer.service;
 
+import ch.admin.bj.swiyu.issuer.common.config.ApplicationProperties;
 import ch.admin.bj.swiyu.issuer.common.config.HSMProperties;
 import ch.admin.bj.swiyu.issuer.common.config.SignatureConfiguration;
 import ch.admin.bj.swiyu.issuer.common.config.SignatureConfigurationWithHsm;
@@ -15,6 +16,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
+
+import java.util.Optional;
 
 import static ch.admin.bj.swiyu.issuer.common.config.CacheConfig.JWS_SIGNER_CACHE;
 
@@ -33,13 +36,15 @@ import static ch.admin.bj.swiyu.issuer.common.config.CacheConfig.JWS_SIGNER_CACH
 public class JwsSignatureFacade {
 
     private final JwsSignatureService jwsSignatureService;
+    private final ApplicationProperties applicationProperties;
 
 
     /**
      * Creates a JWS signer with optional configuration overrides.
      *
      * @param signatureConfigurationWithHsm the base signature configuration
-     * @param override                      the configuration override (keyId, keyPin, verificationMethod)
+     * @param override                      the configuration override (keyId, keyPin, verificationMethod).
+     *                                      A null or blank keyId / keyPin falls back to the default from the HSM configuration.
      * @return a configured JWS signer instance
      * @throws KeyStrategyException   if signer creation fails
      * @throws ConfigurationException if the configuration is invalid or verification method not found
@@ -53,39 +58,70 @@ public class JwsSignatureFacade {
         SignatureConfiguration resolvedConfig = resolveConfiguration(signatureConfigurationWithHsm, override);
         SignatureConfigurationDto dto = mapToDto(resolvedConfig);
 
-        return jwsSignatureService.createSigner(dto, override.keyId(), override.keyPin());
+        // null tells the JwsSignatureService to keep the default key id / key pin from the HSM configuration
+        String keyId = override.hasKeyId() ? override.keyId() : null;
+        String keyPin = override.hasKeyPin() ? override.keyPin() : null;
+
+        return jwsSignatureService.createSigner(dto, keyId, keyPin);
     }
 
     /**
-     * Searches available configs for the appropriate one for the verification method.
+     * Resolves the signature configuration to use for the given override.
+     * <p>
+     * Resolution order:
+     * <ol>
+     *     <li>No verification method in the override: the base (default) configuration.</li>
+     *     <li>Verification method equals the default one: the base configuration.</li>
+     *     <li>HSM configured and an explicit key id in the override: the base configuration
+     *     (the key id is applied on the HSM configuration).</li>
+     *     <li>A signing key from the application config matches the verification method: that signing key.</li>
+     *     <li>Only if {@code ALLOW_DEFAULT_HSM_KEY_FALLBACK} is enabled and an HSM is configured but the override
+     *     has no key id: the base configuration with the default HSM key. The verification method of the override
+     *     must then reference the public key of the default HSM key in the DID document.</li>
+     *     <li>Otherwise a {@link ConfigurationException} is thrown.</li>
+     * </ol>
      *
      * @param baseConfig Base configuration in which the search will take place
-     * @param override   which may contain an alternative verification method
-     * @return baseConfig if no override verificationMethod is used or if an HSM is being used.
-     * When using key from application config the apropriate config is returned.
+     * @param override   which may contain an alternative verification method and HSM key
+     * @return the configuration to create the signer with
+     * @throws ConfigurationException if no suitable configuration was found
      */
     private SignatureConfiguration resolveConfiguration(SignatureConfigurationWithHsm baseConfig, ConfigurationOverride override) {
-        if (StringUtils.isEmpty(override.verificationMethod())) {
+        String verificationMethod = override.verificationMethod();
+
+        if (StringUtils.isEmpty(verificationMethod)) {
             return baseConfig;
         }
 
         // handles default key
-        if (baseConfig.getVerificationMethod().equals(override.verificationMethod())) {
+        if (baseConfig.getVerificationMethod().equals(verificationMethod)) {
             return baseConfig;
         }
 
         // handles hsm using JCA (Java Cryptography Architecture) or PKCS#11 use
-        if (baseConfig.supportsHSM() && override.keyId() != null) {
+        if (baseConfig.supportsHSM() && override.hasKeyId()) {
             return baseConfig;
         }
 
         // handles signing keys from application config file
-        return findMatchingSigningKey(baseConfig, override.issuerDid(), override.verificationMethod());
+        Optional<SignatureConfiguration> signingKey = findMatchingSigningKey(baseConfig, override.issuerDid(), verificationMethod);
+        if (signingKey.isPresent()) {
+            return signingKey.get();
+        }
+
+        // opt-in fallback to the default HSM key if no key id was provided in the override
+        if (baseConfig.supportsHSM() && applicationProperties.isAllowDefaultHsmKeyFallback()) {
+            log.warn("No key_id in configuration override for verification method {}; falling back to default HSM key",
+                    verificationMethod);
+            return baseConfig;
+        }
+
+        throw new ConfigurationException("No signing key found for verification method: " + verificationMethod);
     }
 
-    private SignatureConfiguration findMatchingSigningKey(SignatureConfigurationWithHsm baseConfig, String issuerDid, String verificationMethod) {
+    private Optional<SignatureConfiguration> findMatchingSigningKey(SignatureConfigurationWithHsm baseConfig, String issuerDid, String verificationMethod) {
         if (issuerDid == null || verificationMethod == null || !baseConfig.supportsSigningKeys()) {
-            throw new ConfigurationException("No signing key found for verification method: " + verificationMethod);
+            return Optional.empty();
         }
 
         // warn if verification method does not start with the same did
@@ -95,8 +131,8 @@ public class JwsSignatureFacade {
 
         return baseConfig.getSigningKeys().stream()
                 .filter(key -> key.getVerificationMethod().equals(verificationMethod))
-                .findFirst()
-                .orElseThrow(() -> new ConfigurationException("No signing key found for verification method: " + verificationMethod));
+                .map(SignatureConfiguration.class::cast)
+                .findFirst();
     }
 
 

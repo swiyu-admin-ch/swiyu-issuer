@@ -14,11 +14,11 @@ public record ConfigurationOverrideDto(
         @Nullable
         @JsonProperty("verification_method")
         String verificationMethod,
-        @Schema(description = "ID of the key in the HSM")
+        @Schema(description = "ID of the key in the HSM. If null or blank, the default HSM key (HSM_KEY_ID) is used.")
         @Nullable
         @JsonProperty("key_id")
         String keyId,
-        @Schema(description = "The pin which protects the key in the hsm, if any. Note that this only the key pin, not hsm password or partition pin.")
+        @Schema(description = "The pin which protects the key in the hsm, if any. Note that this only the key pin, not hsm password or partition pin. If null or blank, the default key pin (HSM_KEY_PIN) is used.")
         @Nullable
         @JsonProperty("key_pin")
         String keyPin

@@ -491,6 +491,16 @@ you do this depends on the image variant you deploy (see
 | HSM_STATUS_KEY_PIN            | Optional pin to unlock the status list key. If not set will use HSM_KEY_PIN                                                                                                                |
 | HSM_CONFIG_PATH               | File Path to the HSM config file when using [Sun PKCS11 provider](https://docs.oracle.com/en/java/javase/22/security/pkcs11-reference-guide1.html)                                         |
 
+> [!NOTE]
+> When a `configuration_override` is used with an HSM, null or blank `key_id` / `key_pin` values fall back to the
+> default `HSM_KEY_ID` / `HSM_KEY_PIN`. If the override contains a `verification_method` that differs from the default
+> one and no `key_id` is set, a matching entry from the configured signing keys is used. If none matches, the request
+> fails, unless `ALLOW_DEFAULT_HSM_KEY_FALLBACK=true` is set, in which case the default HSM key is used.
+
+| Name                           | Description                                                                                                                                                                                                                                               |
+|--------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| ALLOW_DEFAULT_HSM_KEY_FALLBACK | (Default: false) Sign with the default HSM key when a `configuration_override` has its own `verification_method` but no `key_id`, and no configured signing key matches. Only enable if that `verification_method` references the public key of the default HSM key in the DID document. Otherwise the issued credentials, status lists and signed metadata cannot be verified. |
+
 ### Config Files
 
 Config Files can be mounted in the container. For further details please refer to the cookbooks.
