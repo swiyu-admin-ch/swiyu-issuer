@@ -1519,13 +1519,15 @@ components:
           type:
           - string
           - "null"
-          description: ID of the key in the HSM
+          description: "ID of the key in the HSM. If null or blank, the default HSM\
+            \ key (HSM_KEY_ID) is used."
         key_pin:
           type:
           - string
           - "null"
           description: "The pin which protects the key in the hsm, if any. Note that\
-            \ this only the key pin, not hsm password or partition pin."
+            \ this only the key pin, not hsm password or partition pin. If null or\
+            \ blank, the default key pin (HSM_KEY_PIN) is used."
     CreateCredentialOfferRequest:
       type: object
       description: Initial credential creation request to start the offering process.
