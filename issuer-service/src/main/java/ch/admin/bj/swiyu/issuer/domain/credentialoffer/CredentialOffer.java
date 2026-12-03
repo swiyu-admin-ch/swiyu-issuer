@@ -233,6 +233,15 @@ public class CredentialOffer {
                 Instant.now().isAfter(Instant.ofEpochSecond(this.offerExpirationTimestamp));
     }
 
+    /**
+     * Checks whether the offer has an expiration timestamp in the past that still needs to be processed.
+     *
+     * @return {@code true} if the offer is not terminated and its expiration timestamp has passed
+     */
+    public boolean hasUnprocessedExpiration() {
+        return !isTerminatedOffer() && hasExpirationTimeStampPassed();
+    }
+
     public void initializeDeferredState(UUID transactionId,
                                         CredentialRequestClass credentialRequest,
                                         List<String> holderPublicKey,
@@ -265,6 +274,22 @@ public class CredentialOffer {
         return this.getCredentialStatus().isProcessable();
     }
 
+    /**
+     * Checks whether the offer is ready to be issued immediately.
+     *
+     * @return {@code true} if the offer status is {@link CredentialOfferStatusType#READY}
+     */
+    public boolean isReadyOffer() {
+        return getCredentialStatus() == CredentialOfferStatusType.READY;
+    }
+
+    /**
+     * Checks whether the offer has reached a terminal state ({@link CredentialOfferStatusType#EXPIRED},
+     * {@link CredentialOfferStatusType#CANCELLED} or {@link CredentialOfferStatusType#ISSUED}) and can no longer
+     * be processed.
+     *
+     * @return {@code true} if the offer status is a terminal state
+     */
     public boolean isTerminatedOffer() {
         return this.getCredentialStatus().isTerminalState();
     }

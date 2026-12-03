@@ -10,9 +10,9 @@ import lombok.experimental.UtilityClass;
 public class CredentialOfferUtil {
     
     /**
-     * Checks if a {@link CredentialOffer} has passed its expiration timestamp and is not already terminated.
-     * If the offer has expired, it triggers the {@code EXPIRE} event on the provided {@link CredentialStateMachine}
-     * and persists the updated offer via the {@link CredentialOfferRepository}.
+     * Checks if a {@link CredentialOffer} still has an unprocessed expiration and, if so, triggers the
+     * {@code EXPIRE} event on the provided {@link CredentialStateMachine} and persists the updated offer via the
+     * {@link CredentialOfferRepository}.
      *
      * @param offer                     the credential offer to validate
      * @param credentialStateMachine    the state machine used to process state transitions
@@ -20,12 +20,11 @@ public class CredentialOfferUtil {
      * @return the offer if it is still valid; otherwise the saved, expired offer
      */
     public static CredentialOffer getExpirationCheckedCredentialOffer(CredentialOffer offer, CredentialStateMachine credentialStateMachine, CredentialOfferRepository credentialOfferRepository) {
-        if (!offer.isTerminatedOffer()
-                            && offer.hasExpirationTimeStampPassed()) {
-                        credentialStateMachine.sendEventAndUpdateStatus(offer,
-                                CredentialStateMachineConfig.CredentialOfferEvent.EXPIRE);
-                        return credentialOfferRepository.save(offer);
-                    }
+        if (offer.hasUnprocessedExpiration()) {
+            credentialStateMachine.sendEventAndUpdateStatus(offer,
+                    CredentialStateMachineConfig.CredentialOfferEvent.EXPIRE);
+            return credentialOfferRepository.save(offer);
+        }
         return offer;
     }
 }

@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Deferred credential requests now expire an offer whose expiration timestamp has passed before validating it for
+  issuance. Expired deferred offers are therefore rejected immediately instead of being left for the expiration
+  scheduler. (#1591)
 - Status updates now persist and flush the local status list before synchronizing it
   with the status registry. A database error therefore aborts the operation before the registry is touched, and a
   registry error rolls the local changes back. The success callback is only emitted after the transaction commits this

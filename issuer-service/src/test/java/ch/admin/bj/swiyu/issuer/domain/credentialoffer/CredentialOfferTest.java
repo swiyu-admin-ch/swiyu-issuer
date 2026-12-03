@@ -41,6 +41,40 @@ class CredentialOfferTest {
     }
 
     @Test
+    void testHasUnprocessedExpiration() {
+        var expiredOffer = CredentialOffer.builder()
+                .credentialStatus(CredentialOfferStatusType.DEFERRED)
+                .offerExpirationTimestamp(Instant.now().minusSeconds(10).getEpochSecond())
+                .build();
+        assertTrue(expiredOffer.hasUnprocessedExpiration());
+
+        var terminatedOffer = CredentialOffer.builder()
+                .credentialStatus(CredentialOfferStatusType.EXPIRED)
+                .offerExpirationTimestamp(Instant.now().minusSeconds(10).getEpochSecond())
+                .build();
+        assertFalse(terminatedOffer.hasUnprocessedExpiration());
+
+        var validOffer = CredentialOffer.builder()
+                .credentialStatus(CredentialOfferStatusType.DEFERRED)
+                .offerExpirationTimestamp(Instant.now().plusSeconds(10).getEpochSecond())
+                .build();
+        assertFalse(validOffer.hasUnprocessedExpiration());
+    }
+
+    @Test
+    void testIsReadyOffer() {
+        var readyOffer = CredentialOffer.builder()
+                .credentialStatus(CredentialOfferStatusType.READY)
+                .build();
+        var deferredOffer = CredentialOffer.builder()
+                .credentialStatus(CredentialOfferStatusType.DEFERRED)
+                .build();
+
+        assertTrue(readyOffer.isReadyOffer());
+        assertFalse(deferredOffer.isReadyOffer());
+    }
+
+    @Test
     void testReadOfferDataStringAndMap() {
         String jwt = "jwt-data";
         Map<String, Object> result = CredentialOffer.readOfferData(jwt, false);

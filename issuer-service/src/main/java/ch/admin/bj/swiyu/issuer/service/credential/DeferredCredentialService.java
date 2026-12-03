@@ -9,6 +9,7 @@ import ch.admin.bj.swiyu.issuer.domain.credentialoffer.*;
 import ch.admin.bj.swiyu.issuer.domain.openid.credentialrequest.CredentialResponseEncryptionClass;
 import ch.admin.bj.swiyu.issuer.service.CredentialBuilder;
 import ch.admin.bj.swiyu.issuer.service.offer.CredentialFormatFactory;
+import ch.admin.bj.swiyu.issuer.service.offer.CredentialOfferUtil;
 import ch.admin.bj.swiyu.issuer.service.enc.JweService;
 import ch.admin.bj.swiyu.issuer.service.OAuthService;
 import ch.admin.bj.swiyu.issuer.service.webhook.EventProducerService;
@@ -63,7 +64,7 @@ public class DeferredCredentialService {
         var credentialEnvelopeDto = buildEnvelope(credentialOffer, responseEncryption);
 
         // Only mark issuance completed if the offer is READY (do nothing if still in DEFERRED)
-        if (isOfferReady(credentialOffer)) {
+        if (credentialOffer.isReadyOffer()) {
             markIssuanceCompleted(credentialOffer, credentialMgmt);
         }
 
@@ -86,7 +87,7 @@ public class DeferredCredentialService {
                 .holderBindings(credentialOffer.getHolderJWKs())
                 .credentialType(credentialOffer.getMetadataCredentialSupportedId());
         // Depending on the offer status, build either a ready credential or a deferred one
-        if (isOfferReady(credentialOffer)) {
+        if (credentialOffer.isReadyOffer()) {
             return credentialBuilder
                     .buildCredentialEnvelope();
         } else {
@@ -129,15 +130,17 @@ public class DeferredCredentialService {
             DeferredCredentialEndpointRequestDto deferredCredentialRequest,
             String accessToken) {
 
-        CredentialOffer credentialOffer = getCredentialOfferByTransactionIdAndAccessToken(
-                deferredCredentialRequest.transactionId(),
-                accessToken);
+        CredentialOffer credentialOffer = CredentialOfferUtil.getExpirationCheckedCredentialOffer(
+                getCredentialOfferByTransactionIdAndAccessToken(
+                        deferredCredentialRequest.transactionId(),
+                        accessToken),
+                credentialStateMachine,
+                credentialOfferRepository);
 
         validateOfferProcessable(credentialOffer);
-        isOfferReady(credentialOffer);
 
         // Only validate presence of credential request when the offer is READY (i.e., not DEFERRED)
-        if (isOfferReady(credentialOffer)) {
+        if (credentialOffer.isReadyOffer()) {
             validateCredentialRequestPresent(credentialOffer);
         }
 
@@ -157,16 +160,6 @@ public class DeferredCredentialService {
                             "status", credentialOffer.getCredentialStatus()
                     ));
         }
-    }
-
-    /**
-     * Ensures the offer is marked READY before issuing.
-     */
-    boolean isOfferReady(CredentialOffer credentialOffer) {
-        if (credentialOffer.getCredentialStatus() == CredentialOfferStatusType.READY) {
-            return true;
-        }
-        return false;
     }
 
     /**

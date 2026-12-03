@@ -144,6 +144,7 @@ class OAuthServiceTest {
         when(offer.getCredentialStatus()).thenReturn(state);
         when(offer.hasExpirationTimeStampPassed()).thenReturn(true);
         when(offer.isTerminatedOffer()).thenCallRealMethod();
+        when(offer.hasUnprocessedExpiration()).thenCallRealMethod();
         when(credentialOfferRepository.findByPreAuthorizedCode(preAuthCode)).thenReturn(Optional.of(offer));
         var error = assertThrows(OAuthException.class, () -> oauthService.getCredentialOfferWithTokenRequestData(preAuthCode.toString(), null));
         assertThat(error.getMessage()).isEqualToIgnoringCase("Credential Offer has already been used");

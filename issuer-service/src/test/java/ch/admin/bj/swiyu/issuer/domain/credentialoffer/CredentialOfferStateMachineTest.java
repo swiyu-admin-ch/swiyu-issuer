@@ -43,6 +43,18 @@ class CredentialOfferStateMachineTest {
     }
 
     @Test
+    void testInitToExpired() {
+        var entity = new CredentialOffer();
+        entity.setId(UUID.randomUUID());
+        entity.setCredentialOfferStatus(CredentialOfferStatusType.INIT);
+
+        var result = stateMachine.sendEventAndUpdateStatus(entity, CredentialStateMachineConfig.CredentialOfferEvent.EXPIRE);
+
+        assertTrue(result.changed());
+        assertEquals(CredentialOfferStatusType.EXPIRED, entity.getCredentialStatus());
+    }
+
+    @Test
     void testInProgressToIssued() {
         var entitiy = new CredentialOffer();
         entitiy.setId(UUID.randomUUID());
