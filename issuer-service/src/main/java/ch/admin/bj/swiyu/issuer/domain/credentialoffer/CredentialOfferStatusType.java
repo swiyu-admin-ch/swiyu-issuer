@@ -19,19 +19,17 @@ public enum CredentialOfferStatusType {
     REQUESTED("Requested"),
     EXPIRED("Expired");
 
-    private final String displayName;
-
     private static final Set<CredentialOfferStatusType> PROCESSABLE_STATES =
             Set.of(OFFERED, IN_PROGRESS, DEFERRED, READY, REQUESTED);
-
+    private static final Set<CredentialOfferStatusType> UNISSUED_TERMINAL_STATES = Set.of(EXPIRED, CANCELLED);
     private static final Set<CredentialOfferStatusType> TERMINAL_STATES =
             Set.of(EXPIRED, CANCELLED, ISSUED);
-
     private static final List<CredentialOfferStatusType> EXPIRABLE_STATES = List.of(CredentialOfferStatusType.OFFERED,
             CredentialOfferStatusType.IN_PROGRESS,
             CredentialOfferStatusType.DEFERRED,
             CredentialOfferStatusType.READY,
             CredentialOfferStatusType.REQUESTED);
+    private final String displayName;
 
     CredentialOfferStatusType(String displayName) {
         this.displayName = displayName;
@@ -42,15 +40,6 @@ public enum CredentialOfferStatusType {
      */
     public static List<CredentialOfferStatusType> getExpirableStates() {
         return EXPIRABLE_STATES;
-    }
-
-    @Override
-    public String toString() {
-        return this.getDisplayName();
-    }
-
-    public boolean isProcessable() {
-        return getProcessableStates().contains(this);
     }
 
     /**
@@ -64,6 +53,19 @@ public enum CredentialOfferStatusType {
 
     public static Set<CredentialOfferStatusType> getTerminalStates() {
         return TERMINAL_STATES;
+    }
+
+    public static Set<CredentialOfferStatusType> getUnissuedTerminalStates() {
+        return UNISSUED_TERMINAL_STATES;
+    }
+
+    @Override
+    public String toString() {
+        return this.getDisplayName();
+    }
+
+    public boolean isProcessable() {
+        return getProcessableStates().contains(this);
     }
 
     public boolean isTerminalState() {
