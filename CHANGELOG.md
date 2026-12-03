@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Update Trust Protocol API, fixing issues with pagination
+- Update Trust Protocol API, fixing issues with pagination `(#1604)`
 
 ### Fixed
 

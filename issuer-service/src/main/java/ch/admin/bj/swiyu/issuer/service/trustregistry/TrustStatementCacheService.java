@@ -1,7 +1,6 @@
 package ch.admin.bj.swiyu.issuer.service.trustregistry;
 
 import ch.admin.bj.swiyu.core.trust.client.api.Statements20Api;
-import ch.admin.bj.swiyu.core.trust.client.model.PagedModelString;
 import ch.admin.bj.swiyu.issuer.common.config.SwiyuProperties;
 import ch.admin.bj.swiyu.issuer.service.enc.CacheMaintenanceService;
 import ch.admin.bj.swiyu.jwtvalidator.JwtValidatorException;
@@ -308,13 +307,6 @@ public class TrustStatementCacheService {
             }
 
         };
-    }
-
-    private List<String> getListOfStatements(PagedModelString pagedModelString) {
-        if (pagedModelString == null || pagedModelString.getContent() == null) {
-            return List.of();
-        }
-        return pagedModelString.getContent();
     }
 
     public record ValidatedSingleTrustStatement(@NonNull Optional<String> trustStatement, boolean valid, long ttl) {

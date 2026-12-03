@@ -150,64 +150,65 @@ class TrustStatementCacheServiceTest {
     @Test
     void getAllProtectedIssuanceAuthorizationTrustStatements_firstCall_fetchesFromApi() throws Exception {
         var jwt = buildJwt(Instant.now().plusSeconds(3600).getEpochSecond());
-        when(Statements20Api.listPiaTS(eq(ISSUER_DID), eq(true), isNull(), isNull(), isNull()))
-                .thenReturn(Mono.just(pagedModel(jwt)));
+
+        when(Statements20Api.getNewestPiaTS(eq(ISSUER_DID), any()))
+                .thenReturn(Mono.just(List.of(jwt)));
 
         var result = service.getAllProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
 
         assertThat(result).containsExactly(jwt);
-        verify(Statements20Api, times(1)).listPiaTS(any(), any(), any(), any(), any());
+        verify(Statements20Api, times(1)).getNewestPiaTS(any(), any());
     }
 
     @Test
     void getAllProtectedIssuanceAuthorizationTrustStatements_secondCall_usesCache() throws Exception {
         var jwt = buildJwt(Instant.now().plusSeconds(3600).getEpochSecond());
-        when(Statements20Api.listPiaTS(any(), any(), any(), any(), any()))
-                .thenReturn(Mono.just(pagedModel(jwt)));
+        when(Statements20Api.getNewestPiaTS(any(), any()))
+                .thenReturn(Mono.just(List.of(jwt)));
 
         service.getAllProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
         service.getAllProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
 
-        verify(Statements20Api, times(1)).listPiaTS(any(), any(), any(), any(), any());
+        verify(Statements20Api, times(1)).getNewestPiaTS(any(), any());
     }
 
     @Test
     void getAllProtectedIssuanceAuthorizationTrustStatements_returnsAllJwts() throws Exception {
         var jwt1 = buildJwt(Instant.now().plusSeconds(3600).getEpochSecond());
         var jwt2 = buildJwt(Instant.now().plusSeconds(7200).getEpochSecond());
-        when(Statements20Api.listPiaTS(eq(ISSUER_DID), eq(true), isNull(), isNull(), isNull()))
-                .thenReturn(Mono.just(pagedModel(jwt1, jwt2)));
+        when(Statements20Api.getNewestPiaTS(eq(ISSUER_DID), isNull()))
+                .thenReturn(Mono.just(List.of(jwt1, jwt2)));
 
         var result = service.getAllProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
 
         assertThat(result).containsExactly(jwt1, jwt2);
-        verify(Statements20Api, times(1)).listPiaTS(any(), any(), any(), any(), any());
+        verify(Statements20Api, times(1)).getNewestPiaTS(any(), any());
     }
 
     @Test
     void getAllProtectedIssuanceAuthorizationTrustStatements_secondCallWhen503_cacheIsNotUsed() {
         var numberOfCalls = 2;
-        when(Statements20Api.listPiaTS(eq(ISSUER_DID), eq(true), isNull(), isNull(), isNull()))
+        when(Statements20Api.getNewestPiaTS(eq(ISSUER_DID), isNull()))
                 .thenReturn(Mono.error(WebClientResponseException.create(503, "Service Unavailable", null, null, null)));
 
         for (int i = 0; i < numberOfCalls; i++) {
             service.getAllProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
         }
 
-        verify(Statements20Api, times(2)).listPiaTS(any(), any(), any(), any(), any());
+        verify(Statements20Api, times(2)).getNewestPiaTS(any(), any());
     }
 
     @Test
     void getAllProtectedIssuanceAuthorizationTrustStatements_whenEmptyListResponse_thenCached() {
         var numberOfCalls = 2;
-        when(Statements20Api.listPiaTS(eq(ISSUER_DID), eq(true), isNull(), isNull(), isNull()))
-                .thenReturn(Mono.just(pagedModel()));
+        when(Statements20Api.getNewestPiaTS(eq(ISSUER_DID), isNull()))
+                .thenReturn(Mono.just(List.of()));
 
         for (int i = 0; i < numberOfCalls; i++) {
             service.getAllProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
         }
 
-        verify(Statements20Api, times(1)).listPiaTS(any(), any(), any(), any(), any());
+        verify(Statements20Api, times(1)).getNewestPiaTS(any(), any());
     }
 
     // -------------------------------------------------------------------------
@@ -230,14 +231,14 @@ class TrustStatementCacheServiceTest {
     @Test
     void invalidateProtectedIssuanceAuthorizationTrustStatement_forcesRefetchOnNextCall() throws Exception {
         var jwt = buildJwt(Instant.now().plusSeconds(3600).getEpochSecond());
-        when(Statements20Api.listPiaTS(any(), any(), any(), any(), any()))
-                .thenReturn(Mono.just(pagedModel(jwt)));
+        when(Statements20Api.getNewestPiaTS(any(), any()))
+                .thenReturn(Mono.just(List.of(jwt)));
 
         service.getAllProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
         service.invalidateProtectedIssuanceAuthorizationTrustStatement(ISSUER_DID);
         service.getAllProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
 
-        verify(Statements20Api, times(2)).listPiaTS(any(), any(), any(), any(), any());
+        verify(Statements20Api, times(2)).getNewestPiaTS(any(), any());
     }
 
     @Test
@@ -245,8 +246,8 @@ class TrustStatementCacheServiceTest {
         var jwt = buildJwt(Instant.now().plusSeconds(3600).getEpochSecond());
         when(Statements20Api.getIdTS(any()))
                 .thenReturn(Mono.just(jwt));
-        when(Statements20Api.listPiaTS(any(), any(), any(), any(), any()))
-                .thenReturn(Mono.just(pagedModel(jwt)));
+        when(Statements20Api.getNewestPiaTS(any(), any()))
+                .thenReturn(Mono.just(List.of(jwt)));
 
         service.getIdentityTrustStatement(ISSUER_DID);
         service.getAllProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
@@ -257,7 +258,7 @@ class TrustStatementCacheServiceTest {
         service.getAllProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
 
         verify(Statements20Api, times(2)).getIdTS(any());
-        verify(Statements20Api, times(2)).listPiaTS(any(), any(), any(), any(), any());
+        verify(Statements20Api, times(2)).getNewestPiaTS(any(), any());
         verify(cacheMaintenanceService, times(1)).evictPublicKeyManually(ISSUER_DID);
         verify(cacheMaintenanceService, times(1)).evictEncryptionMetadataManually(ISSUER_DID);
     }
