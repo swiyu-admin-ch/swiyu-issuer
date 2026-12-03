@@ -8,6 +8,7 @@ import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import ch.admin.bj.swiyu.issuer.common.exception.CredentialOfferNotProcessableOAuthException;
 import ch.admin.bj.swiyu.issuer.common.exception.InvalidTxCodeException;
 import ch.admin.bj.swiyu.issuer.common.exception.OAuthException;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialOffer;
@@ -41,7 +42,7 @@ public class AuthorizationService {
      * @param request                    full request with anciallary headers and request target uri
      * @return
      */
-    @Transactional(noRollbackFor = {InvalidTxCodeException.class})
+    @Transactional(noRollbackFor = {InvalidTxCodeException.class, CredentialOfferNotProcessableOAuthException.class})
     public OAuthTokenDto processOAuthTokenEndpointRequest(@Nullable String dpop,
                                                           OAuthAccessTokenRequestDto oauthAccessTokenRequestDto,
                                                           HttpServletRequest request) {

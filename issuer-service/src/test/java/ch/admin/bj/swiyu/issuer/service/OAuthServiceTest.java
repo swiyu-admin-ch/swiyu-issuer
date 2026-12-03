@@ -1,6 +1,7 @@
 package ch.admin.bj.swiyu.issuer.service;
 
 import ch.admin.bj.swiyu.issuer.common.config.ApplicationProperties;
+import ch.admin.bj.swiyu.issuer.common.exception.CredentialOfferNotProcessableOAuthException;
 import ch.admin.bj.swiyu.issuer.common.exception.InvalidTxCodeException;
 import ch.admin.bj.swiyu.issuer.common.exception.OAuthError;
 import ch.admin.bj.swiyu.issuer.common.exception.OAuthException;
@@ -154,7 +155,7 @@ class OAuthServiceTest {
         when(offer.isTerminatedOffer()).thenCallRealMethod();
         when(offer.hasUnprocessedExpiration()).thenCallRealMethod();
         when(credentialOfferRepository.findByPreAuthorizedCode(preAuthCode)).thenReturn(Optional.of(offer));
-        var error = assertThrows(OAuthException.class, () -> oauthService.getCredentialOfferWithTokenRequestData(preAuthCode.toString(), null));
+        var error = assertThrows(CredentialOfferNotProcessableOAuthException.class, () -> oauthService.getCredentialOfferWithTokenRequestData(preAuthCode.toString(), null));
         assertThat(error.getMessage()).isEqualToIgnoringCase("Credential Offer has already been used");
         Mockito.verify(credentialStateService, times(0)).expireOfferAndPublish(any(CredentialOffer.class));
     }

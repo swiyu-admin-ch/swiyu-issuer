@@ -199,7 +199,7 @@ class CredentialServiceOrchestratorTest {
 
         // WHEN credential is created for offer with expired timestamp
         var uuidString = uuid.toString();
-        var ex = assertThrows(OAuthException.class,
+        var ex = assertThrows(CredentialOfferNotProcessableOAuthException.class,
                 () -> oAuthService.getCredentialOfferWithTokenRequestData(uuidString, null));
 
         // THEN Status is changed and offer data is cleared
@@ -463,7 +463,7 @@ class CredentialServiceOrchestratorTest {
         when(applicationProperties.getTokenTTL()).thenReturn(600L);
 
         var preAuthCodeString = preAuthCode.toString();
-        var exception = assertThrows(OAuthException.class, () -> oAuthService.getCredentialOfferWithTokenRequestData(preAuthCodeString, null));
+        var exception = assertThrows(CredentialOfferNotProcessableOAuthException.class, () -> oAuthService.getCredentialOfferWithTokenRequestData(preAuthCodeString, null));
 
         assertEquals("Credential Offer has already been used", exception.getMessage());
     }

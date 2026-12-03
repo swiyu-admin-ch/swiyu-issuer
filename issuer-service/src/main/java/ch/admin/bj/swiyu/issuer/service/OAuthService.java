@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 import ch.admin.bj.swiyu.issuer.common.config.ApplicationProperties;
+import ch.admin.bj.swiyu.issuer.common.exception.CredentialOfferNotProcessableOAuthException;
 import ch.admin.bj.swiyu.issuer.common.exception.InvalidTxCodeException;
 import ch.admin.bj.swiyu.issuer.common.exception.OAuthException;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialManagement;
@@ -68,14 +69,15 @@ public class OAuthService {
      * @throws OAuthException         when the provided preAuth code was incorrect, already used or too many attempts with incorrect txCode were made
      * @throws InvalidTxCodeException when the provided txCode was incorrect. This indicates that it should be tried again with a different txCode
      */
-    @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {InvalidTxCodeException.class})
+    @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {InvalidTxCodeException.class,
+            CredentialOfferNotProcessableOAuthException.class})
     public CredentialOffer getCredentialOfferWithTokenRequestData(String preAuthCode, String txCode) {
         CredentialOffer offer = getCredentialOfferByPreAuthCode(preAuthCode);
 
         if (offer.getCredentialStatus() != CredentialOfferStatusType.OFFERED) {
             log.debug("Refused to issue OAuth token. Credential offer {} has already state {}.", offer.getId(),
                     offer.getCredentialStatus());
-            throw OAuthException.invalidGrant("Credential Offer has already been used");
+            throw new CredentialOfferNotProcessableOAuthException("Credential Offer has already been used");
         }
 
         if (offer.requiresTransactionCode()) {
