@@ -1,6 +1,6 @@
 package ch.admin.bj.swiyu.issuer.service.trustregistry;
 
-import ch.admin.bj.swiyu.core.trust.client.api.TrustProtocol20Api;
+import ch.admin.bj.swiyu.core.trust.client.api.Statements20Api;
 import ch.admin.bj.swiyu.core.trust.client.model.PagedModelString;
 import ch.admin.bj.swiyu.issuer.common.config.SwiyuProperties;
 import ch.admin.bj.swiyu.issuer.service.enc.CacheMaintenanceService;
@@ -42,7 +42,7 @@ import java.util.concurrent.TimeUnit;
 @ConditionalOnExpression("'${swiyu.trust-registry.api-url:}'.length() > 0")
 public class TrustStatementCacheService {
 
-    private final TrustProtocol20Api trustProtocol20Api;
+    private final Statements20Api statements20Api;
     private final long maxCacheSize;
     private final CacheMaintenanceService cacheMaintenanceService;
 
@@ -73,14 +73,14 @@ public class TrustStatementCacheService {
     /**
      * Creates a new {@code TrustStatementCacheService}.
      *
-     * @param trustProtocol20Api generated API client for the trust sidechannel
-     * @param swiyuProperties    application properties for cache tuning
+     * @param statements20Api generated API client for the trust sidechannel
+     * @param swiyuProperties application properties for cache tuning
      */
-    public TrustStatementCacheService(TrustProtocol20Api trustProtocol20Api,
+    public TrustStatementCacheService(Statements20Api statements20Api,
                                       SwiyuProperties swiyuProperties,
                                       TrustStatementValidator trustStatementValidator,
                                       CacheMaintenanceService cacheMaintenanceService) {
-        this.trustProtocol20Api = trustProtocol20Api;
+        this.statements20Api = statements20Api;
         this.trustStatementValidator = trustStatementValidator;
         this.cacheMaintenanceService = cacheMaintenanceService;
         var trustRegistry = swiyuProperties.trustRegistry();
@@ -132,7 +132,7 @@ public class TrustStatementCacheService {
      */
     private ValidatedSingleTrustStatement fetchIdentityTrustStatement(String issuerDid) {
         try {
-            String jwt = trustProtocol20Api.getIdTS(issuerDid).block();
+            String jwt = statements20Api.getIdTS(issuerDid).block();
             if (jwt == null) {
                 log.warn("No idTS trust statement found for issuer {}", issuerDid);
             }
@@ -148,8 +148,7 @@ public class TrustStatementCacheService {
      */
     private List<ValidatedSingleTrustStatement> fetchProtectedIssuanceAuthorizationTrustStatements(String issuerDid) {
         try {
-            var response = trustProtocol20Api.listPiaTS(issuerDid, true, null, null, null).block();
-            List<String> jwts = getListOfStatements(response);
+            var jwts = statements20Api.getNewestPiaTS(issuerDid, null).block();
 
             log.debug("Fetched {} piaTS JWT(s) for issuer {}", jwts.size(), issuerDid);
             return jwts.stream()

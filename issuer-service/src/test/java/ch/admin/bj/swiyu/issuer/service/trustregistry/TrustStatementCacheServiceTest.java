@@ -1,11 +1,10 @@
 package ch.admin.bj.swiyu.issuer.service.trustregistry;
 
-import ch.admin.bj.swiyu.core.trust.client.api.TrustProtocol20Api;
+import ch.admin.bj.swiyu.core.trust.client.api.Statements20Api;
 import ch.admin.bj.swiyu.core.trust.client.model.PagedModelString;
 import ch.admin.bj.swiyu.issuer.common.config.SwiyuProperties;
 import ch.admin.bj.swiyu.issuer.service.enc.CacheMaintenanceService;
 import ch.admin.bj.swiyu.issuer.service.trustregistry.TrustStatementValidator.TrustStatementValidationResult;
-
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -52,7 +51,7 @@ class TrustStatementCacheServiceTest {
         }
     }
 
-    private TrustProtocol20Api trustProtocol20Api;
+    private Statements20Api Statements20Api;
     private CacheMaintenanceService cacheMaintenanceService;
     private TrustStatementValidator validator;
     private TrustStatementCacheService service;
@@ -86,19 +85,19 @@ class TrustStatementCacheServiceTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        trustProtocol20Api = mock(TrustProtocol20Api.class);
+        Statements20Api = mock(Statements20Api.class);
         cacheMaintenanceService = mock(CacheMaintenanceService.class);
-            var trustRegistry = new SwiyuProperties.TrustRegistryProperties(
+        var trustRegistry = new SwiyuProperties.TrustRegistryProperties(
                 URI.create("https://trust-reg.example.ch/").toURL(),
                 1_000l,
                 60l,
                 5l,
-            60l);
+                60l);
         var props = mock(SwiyuProperties.class);
         when(props.trustRegistry()).thenReturn(trustRegistry);
         validator = mock(TrustStatementValidator.class);
         // No TrustStatementValidator – signature validation is skipped in unit tests
-        service = new TrustStatementCacheService(trustProtocol20Api, props, validator, cacheMaintenanceService);
+        service = new TrustStatementCacheService(Statements20Api, props, validator, cacheMaintenanceService);
         when(validator.trustStatementValidityWindow(anyString())).thenReturn(new TrustStatementValidationResult(true, TimeUnit.SECONDS.toNanos(5l)));
     }
 
@@ -109,31 +108,31 @@ class TrustStatementCacheServiceTest {
     @Test
     void getIdentityTrustStatement_firstCall_fetchesFromApi() throws Exception {
         var jwt = buildJwt(Instant.now().plusSeconds(3600).getEpochSecond());
-        when(trustProtocol20Api.getIdTS(eq(ISSUER_DID)))
+        when(Statements20Api.getIdTS(eq(ISSUER_DID)))
                 .thenReturn(Mono.just(jwt));
         var result = service.getIdentityTrustStatement(ISSUER_DID);
 
         assertThat(result).isEqualTo(jwt);
-        verify(trustProtocol20Api, times(1)).getIdTS(any());
+        verify(Statements20Api, times(1)).getIdTS(any());
     }
 
     @Test
     void getIdentityTrustStatement_secondCall_usesCache() throws Exception {
         var jwt = buildJwt(Instant.now().plusSeconds(3600).getEpochSecond());
-        when(trustProtocol20Api.getIdTS(any()))
+        when(Statements20Api.getIdTS(any()))
                 .thenReturn(Mono.just(jwt));
 
         service.getIdentityTrustStatement(ISSUER_DID);
         service.getIdentityTrustStatement(ISSUER_DID);
 
         // API must only be called once – second call hits the cache
-        verify(trustProtocol20Api, times(1)).getIdTS(any());
+        verify(Statements20Api, times(1)).getIdTS(any());
     }
 
     @Test
     void getIdentityTrustStatement_secondCallWhen503_cacheIsNotUsed() {
         var numberOfCalls = 2;
-        when(trustProtocol20Api.getIdTS(any()))
+        when(Statements20Api.getIdTS(any()))
                 .thenReturn(Mono.error(WebClientResponseException.create(503, "Service Unavailable", null, null, null)));
 
         for (int i = 0; i < numberOfCalls; i++) {
@@ -141,7 +140,7 @@ class TrustStatementCacheServiceTest {
         }
 
         // API must only be called once – second call hits the cache
-        verify(trustProtocol20Api, times(numberOfCalls)).getIdTS(any());
+        verify(Statements20Api, times(numberOfCalls)).getIdTS(any());
     }
 
     // -------------------------------------------------------------------------
@@ -151,64 +150,64 @@ class TrustStatementCacheServiceTest {
     @Test
     void getAllProtectedIssuanceAuthorizationTrustStatements_firstCall_fetchesFromApi() throws Exception {
         var jwt = buildJwt(Instant.now().plusSeconds(3600).getEpochSecond());
-        when(trustProtocol20Api.listPiaTS(eq(ISSUER_DID), eq(true), isNull(), isNull(), isNull()))
+        when(Statements20Api.listPiaTS(eq(ISSUER_DID), eq(true), isNull(), isNull(), isNull()))
                 .thenReturn(Mono.just(pagedModel(jwt)));
 
         var result = service.getAllProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
 
         assertThat(result).containsExactly(jwt);
-        verify(trustProtocol20Api, times(1)).listPiaTS(any(), any(), any(), any(), any());
+        verify(Statements20Api, times(1)).listPiaTS(any(), any(), any(), any(), any());
     }
 
     @Test
     void getAllProtectedIssuanceAuthorizationTrustStatements_secondCall_usesCache() throws Exception {
         var jwt = buildJwt(Instant.now().plusSeconds(3600).getEpochSecond());
-        when(trustProtocol20Api.listPiaTS(any(), any(), any(), any(), any()))
+        when(Statements20Api.listPiaTS(any(), any(), any(), any(), any()))
                 .thenReturn(Mono.just(pagedModel(jwt)));
 
         service.getAllProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
         service.getAllProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
 
-        verify(trustProtocol20Api, times(1)).listPiaTS(any(), any(), any(), any(), any());
+        verify(Statements20Api, times(1)).listPiaTS(any(), any(), any(), any(), any());
     }
 
     @Test
     void getAllProtectedIssuanceAuthorizationTrustStatements_returnsAllJwts() throws Exception {
         var jwt1 = buildJwt(Instant.now().plusSeconds(3600).getEpochSecond());
         var jwt2 = buildJwt(Instant.now().plusSeconds(7200).getEpochSecond());
-        when(trustProtocol20Api.listPiaTS(eq(ISSUER_DID), eq(true), isNull(), isNull(), isNull()))
+        when(Statements20Api.listPiaTS(eq(ISSUER_DID), eq(true), isNull(), isNull(), isNull()))
                 .thenReturn(Mono.just(pagedModel(jwt1, jwt2)));
 
         var result = service.getAllProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
 
         assertThat(result).containsExactly(jwt1, jwt2);
-        verify(trustProtocol20Api, times(1)).listPiaTS(any(), any(), any(), any(), any());
+        verify(Statements20Api, times(1)).listPiaTS(any(), any(), any(), any(), any());
     }
 
     @Test
     void getAllProtectedIssuanceAuthorizationTrustStatements_secondCallWhen503_cacheIsNotUsed() {
         var numberOfCalls = 2;
-        when(trustProtocol20Api.listPiaTS(eq(ISSUER_DID), eq(true), isNull(), isNull(), isNull()))
+        when(Statements20Api.listPiaTS(eq(ISSUER_DID), eq(true), isNull(), isNull(), isNull()))
                 .thenReturn(Mono.error(WebClientResponseException.create(503, "Service Unavailable", null, null, null)));
 
         for (int i = 0; i < numberOfCalls; i++) {
             service.getAllProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
         }
 
-        verify(trustProtocol20Api, times(2)).listPiaTS(any(), any(), any(), any(), any());
+        verify(Statements20Api, times(2)).listPiaTS(any(), any(), any(), any(), any());
     }
 
     @Test
     void getAllProtectedIssuanceAuthorizationTrustStatements_whenEmptyListResponse_thenCached() {
         var numberOfCalls = 2;
-        when(trustProtocol20Api.listPiaTS(eq(ISSUER_DID), eq(true), isNull(), isNull(), isNull()))
+        when(Statements20Api.listPiaTS(eq(ISSUER_DID), eq(true), isNull(), isNull(), isNull()))
                 .thenReturn(Mono.just(pagedModel()));
 
         for (int i = 0; i < numberOfCalls; i++) {
             service.getAllProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
         }
 
-        verify(trustProtocol20Api, times(1)).listPiaTS(any(), any(), any(), any(), any());
+        verify(Statements20Api, times(1)).listPiaTS(any(), any(), any(), any(), any());
     }
 
     // -------------------------------------------------------------------------
@@ -218,35 +217,35 @@ class TrustStatementCacheServiceTest {
     @Test
     void invalidateIdentityTrustStatement_forcesRefetchOnNextCall() throws Exception {
         var jwt = buildJwt(Instant.now().plusSeconds(3600).getEpochSecond());
-        when(trustProtocol20Api.getIdTS(any()))
+        when(Statements20Api.getIdTS(any()))
                 .thenReturn(Mono.just(jwt));
 
         service.getIdentityTrustStatement(ISSUER_DID);
         service.invalidateIdentityTrustStatement(ISSUER_DID);
         service.getIdentityTrustStatement(ISSUER_DID);
 
-        verify(trustProtocol20Api, times(2)).getIdTS(any());
+        verify(Statements20Api, times(2)).getIdTS(any());
     }
 
     @Test
     void invalidateProtectedIssuanceAuthorizationTrustStatement_forcesRefetchOnNextCall() throws Exception {
         var jwt = buildJwt(Instant.now().plusSeconds(3600).getEpochSecond());
-        when(trustProtocol20Api.listPiaTS(any(), any(), any(), any(), any()))
+        when(Statements20Api.listPiaTS(any(), any(), any(), any(), any()))
                 .thenReturn(Mono.just(pagedModel(jwt)));
 
         service.getAllProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
         service.invalidateProtectedIssuanceAuthorizationTrustStatement(ISSUER_DID);
         service.getAllProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
 
-        verify(trustProtocol20Api, times(2)).listPiaTS(any(), any(), any(), any(), any());
+        verify(Statements20Api, times(2)).listPiaTS(any(), any(), any(), any(), any());
     }
 
     @Test
     void invalidateAllTrustStatements_invalidatesBothCaches() throws Exception {
         var jwt = buildJwt(Instant.now().plusSeconds(3600).getEpochSecond());
-        when(trustProtocol20Api.getIdTS(any()))
+        when(Statements20Api.getIdTS(any()))
                 .thenReturn(Mono.just(jwt));
-        when(trustProtocol20Api.listPiaTS(any(), any(), any(), any(), any()))
+        when(Statements20Api.listPiaTS(any(), any(), any(), any(), any()))
                 .thenReturn(Mono.just(pagedModel(jwt)));
 
         service.getIdentityTrustStatement(ISSUER_DID);
@@ -257,8 +256,8 @@ class TrustStatementCacheServiceTest {
         service.getIdentityTrustStatement(ISSUER_DID);
         service.getAllProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
 
-        verify(trustProtocol20Api, times(2)).getIdTS(any());
-        verify(trustProtocol20Api, times(2)).listPiaTS(any(), any(), any(), any(), any());
+        verify(Statements20Api, times(2)).getIdTS(any());
+        verify(Statements20Api, times(2)).listPiaTS(any(), any(), any(), any(), any());
         verify(cacheMaintenanceService, times(1)).evictPublicKeyManually(ISSUER_DID);
         verify(cacheMaintenanceService, times(1)).evictEncryptionMetadataManually(ISSUER_DID);
     }
@@ -267,7 +266,7 @@ class TrustStatementCacheServiceTest {
     void invalidate_doesNotAffectOtherDids() throws Exception {
         var otherDid = "did:webvh:test:other-issuer";
         var jwt = buildJwt(Instant.now().plusSeconds(3600).getEpochSecond());
-        when(trustProtocol20Api.getIdTS(any()))
+        when(Statements20Api.getIdTS(any()))
                 .thenReturn(Mono.just(jwt));
 
         service.getIdentityTrustStatement(ISSUER_DID);
@@ -279,8 +278,8 @@ class TrustStatementCacheServiceTest {
         service.getIdentityTrustStatement(otherDid);   // still cached
 
         // ISSUER_DID fetched twice (initial + after invalidation), otherDid fetched once
-        verify(trustProtocol20Api, times(2)).getIdTS(eq(ISSUER_DID));
-        verify(trustProtocol20Api, times(1)).getIdTS(eq(otherDid));
+        verify(Statements20Api, times(2)).getIdTS(eq(ISSUER_DID));
+        verify(Statements20Api, times(1)).getIdTS(eq(otherDid));
     }
 
     // -------------------------------------------------------------------------
@@ -289,7 +288,7 @@ class TrustStatementCacheServiceTest {
 
     @Test
     void getIdentityTrustStatement_whenApiFails_returnsNull() {
-        when(trustProtocol20Api.getIdTS(any()))
+        when(Statements20Api.getIdTS(any()))
                 .thenReturn(Mono.error(new RuntimeException("connection refused")));
 
         var result = service.getIdentityTrustStatement(ISSUER_DID);
@@ -299,7 +298,7 @@ class TrustStatementCacheServiceTest {
 
     @Test
     void getIdentityTrustStatement_whenApiReturnsEmpty_returnsNull() {
-        when(trustProtocol20Api.getIdTS(any()))
+        when(Statements20Api.getIdTS(any()))
                 .thenReturn(Mono.empty());
 
         var result = service.getIdentityTrustStatement(ISSUER_DID);
@@ -309,7 +308,7 @@ class TrustStatementCacheServiceTest {
 
     @Test
     void getAllProtectedIssuanceAuthorizationTrustStatements_whenApiFails_returnsEmptyList() {
-        when(trustProtocol20Api.listPiaTS(any(), any(), any(), any(), any()))
+        when(Statements20Api.listPiaTS(any(), any(), any(), any(), any()))
                 .thenReturn(Mono.error(new RuntimeException("timeout")));
 
         var result = service.getAllProtectedIssuanceAuthorizationTrustStatements(ISSUER_DID);
@@ -325,7 +324,7 @@ class TrustStatementCacheServiceTest {
     void getIdentityTrustStatement_withMaxCacheTtlCap_jwtIsReturnedCorrectly() throws Exception {
         // JWT valid for 1 day, but cap is 5 seconds – cap only affects eviction, not the returned value
         var jwt = buildJwt(Instant.now().plusSeconds(86400).getEpochSecond());
-        when(trustProtocol20Api.getIdTS(any()))
+        when(Statements20Api.getIdTS(any()))
                 .thenReturn(Mono.just(jwt));
 
         var result = service.getIdentityTrustStatement(ISSUER_DID);
@@ -337,13 +336,13 @@ class TrustStatementCacheServiceTest {
     void getIdentityTrustStatement_withoutMaxCacheTtlCap_expBasedTtlUsed() throws Exception {
         // No cap → exp-based TTL; verify the JWT is returned and cached
         var jwt = buildJwt(Instant.now().plusSeconds(86400).getEpochSecond());
-        when(trustProtocol20Api.getIdTS(any()))
+        when(Statements20Api.getIdTS(any()))
                 .thenReturn(Mono.just(jwt));
 
         service.getIdentityTrustStatement(ISSUER_DID);
         service.getIdentityTrustStatement(ISSUER_DID); // cache hit
 
-        verify(trustProtocol20Api, times(1)).getIdTS(any());
+        verify(Statements20Api, times(1)).getIdTS(any());
     }
 
     // -------------------------------------------------------------------------
@@ -353,7 +352,7 @@ class TrustStatementCacheServiceTest {
     @Test
     void getIdentityTrustStatement_withMalformedJwt_returnsFallbackTtlAndJwt() {
         var malformed = "not.a.jwt";
-        when(trustProtocol20Api.getIdTS(any()))
+        when(Statements20Api.getIdTS(any()))
                 .thenReturn(Mono.just(malformed));
 
         // Should still return the raw string (fallback TTL of 60s is used internally)
@@ -370,7 +369,7 @@ class TrustStatementCacheServiceTest {
     void getIdentityTrustStatement_withExpiredJwt_returnsJwtWithMinimumTtl() throws Exception {
         // JWT already expired (exp in the past) → should still be returned but cached with 1s TTL
         var expiredJwt = buildJwt(Instant.now().minusSeconds(10).getEpochSecond());
-        when(trustProtocol20Api.getIdTS(any()))
+        when(Statements20Api.getIdTS(any()))
                 .thenReturn(Mono.just(expiredJwt));
 
         var result = service.getIdentityTrustStatement(ISSUER_DID);

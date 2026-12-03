@@ -1,6 +1,7 @@
 package ch.admin.bj.swiyu.issuer.service.trustregistry;
 
-import ch.admin.bj.swiyu.core.trust.client.api.TrustProtocol20Api;
+import ch.admin.bj.swiyu.core.trust.client.api.Statements20Api;
+import ch.admin.bj.swiyu.core.trust.client.api.Statements20Api;
 import ch.admin.bj.swiyu.core.trust.client.invoker.ApiClient;
 import ch.admin.bj.swiyu.issuer.common.config.ApplicationProperties;
 import ch.admin.bj.swiyu.issuer.common.config.SwiyuProperties;
@@ -10,7 +11,6 @@ import ch.admin.bj.swiyu.statuslist.TokenStatusListVerifier;
 import ch.admin.bj.swiyu.statuslist.TokenStatusListVerifierConfig;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
@@ -51,14 +51,14 @@ public class TrustRegistryConfig {
     }
 
     /**
-     * Exposes the generated {@link TrustProtocol20Api} as a Spring bean.
+     * Exposes the generated {@link Statements20Api} as a Spring bean.
      *
      * @param trustRegistryApiClient the configured API client
      * @return the Trust Protocol 2.0 API facade
      */
     @Bean
-    public TrustProtocol20Api trustProtocol20Api(ApiClient trustRegistryApiClient) {
-        return new TrustProtocol20Api(trustRegistryApiClient);
+    public Statements20Api statements20Api(ApiClient trustRegistryApiClient) {
+        return new Statements20Api(trustRegistryApiClient);
     }
 
     /**
