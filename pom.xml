@@ -33,13 +33,13 @@
         <pgpverify-maven-plugin.version>1.19.1</pgpverify-maven-plugin.version>
         <sonar.jacoco.reportPath>${project.basedir}/issuer-application/target/jacoco.exec</sonar.jacoco.reportPath>
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
-        <javacrumbs.shedlock.version>6.10.0</javacrumbs.shedlock.version>
+        <javacrumbs.shedlock.version>6.11.0</javacrumbs.shedlock.version>
         <archunit-junit5.version>1.5.1</archunit-junit5.version>
         <nimbus-jose-jwt.version>10.10</nimbus-jose-jwt.version>
         <bouncycastle.version>1.87</bouncycastle.version>
         <logstash-logback-encoder.version>9.0</logstash-logback-encoder.version>
         <springdoc-openapi-starter-webmvc-ui.version>3.2.1</springdoc-openapi-starter-webmvc-ui.version>
-        <openapi-generator-maven-plugin.version>7.27.0</openapi-generator-maven-plugin.version>
+        <openapi-generator-maven-plugin.version>7.28.0</openapi-generator-maven-plugin.version>
         <editorconfig-maven-plugin.version>0.2.0</editorconfig-maven-plugin.version>
         <primus-jce.version>2.4.4</primus-jce.version>
         <skip.doc-generate>true</skip.doc-generate>
