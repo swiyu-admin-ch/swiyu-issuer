@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Update Trust Protocol API, fixing issues with pagination
+
 ### Fixed
 
 - Status updates now persist and flush the local status list before synchronizing it
