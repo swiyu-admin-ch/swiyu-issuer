@@ -6,6 +6,7 @@ import ch.admin.bj.swiyu.issuer.common.exception.OAuthError;
 import ch.admin.bj.swiyu.issuer.common.exception.OAuthException;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.*;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.statemachine.CredentialStateMachineConfig.CredentialOfferEvent;
+import ch.admin.bj.swiyu.issuer.service.persistence.CredentialPersistenceService;
 import ch.admin.bj.swiyu.issuer.service.webhook.EventProducerService;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +35,8 @@ class OAuthServiceTest {
     private CredentialManagementRepository credentialManagementRepository;
     private ApplicationProperties applicationProperties;
     private CredentialStateMachine credentialStateMachine;
+    private CredentialStateService credentialStateService;
+    private CredentialOfferExpirationService credentialOfferExpirationService;
 
     @BeforeEach
     void setUp() {
@@ -42,12 +45,17 @@ class OAuthServiceTest {
         credentialOfferRepository = Mockito.mock(CredentialOfferRepository.class);
         credentialManagementRepository = Mockito.mock(CredentialManagementRepository.class);
         credentialStateMachine = Mockito.mock(CredentialStateMachine.class);
+        credentialStateService = Mockito.mock(CredentialStateService.class);
+        credentialOfferExpirationService = new CredentialOfferExpirationService(
+                Mockito.mock(CredentialPersistenceService.class),
+                credentialStateService);
         oauthService = new OAuthService(
                 applicationProperties,
                 eventProducerService,
                 credentialOfferRepository,
                 credentialManagementRepository,
-                credentialStateMachine
+                credentialStateMachine,
+                credentialOfferExpirationService
         );
         Mockito.when(applicationProperties.getTokenTTL()).thenReturn(3600L);
         Mockito.when(applicationProperties.isAllowTokenRefresh()).thenReturn(true);
@@ -148,7 +156,7 @@ class OAuthServiceTest {
         when(credentialOfferRepository.findByPreAuthorizedCode(preAuthCode)).thenReturn(Optional.of(offer));
         var error = assertThrows(OAuthException.class, () -> oauthService.getCredentialOfferWithTokenRequestData(preAuthCode.toString(), null));
         assertThat(error.getMessage()).isEqualToIgnoringCase("Credential Offer has already been used");
-        Mockito.verify(credentialStateMachine, times(0)).sendEventAndUpdateStatus(any(CredentialOffer.class), any());
+        Mockito.verify(credentialStateService, times(0)).expireOfferAndPublish(any(CredentialOffer.class));
     }
 
     @ParameterizedTest

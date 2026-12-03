@@ -20,6 +20,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.*;
 
+import static ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialOfferStatusType.getExpirableStates;
 import static java.util.Objects.nonNull;
 
 /**
@@ -239,7 +240,7 @@ public class CredentialOffer {
      * @return {@code true} if the offer is not terminated and its expiration timestamp has passed
      */
     public boolean hasUnprocessedExpiration() {
-        return !isTerminatedOffer() && hasExpirationTimeStampPassed();
+        return getExpirableStates().contains(this.getCredentialStatus()) && hasExpirationTimeStampPassed();
     }
 
     public void initializeDeferredState(UUID transactionId,

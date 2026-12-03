@@ -3,13 +3,14 @@ package ch.admin.bj.swiyu.issuer.service.credential;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.statemachine.CredentialStateMachineConfig;
 import ch.admin.bj.swiyu.issuer.dto.oid4vci.CredentialEnvelopeDto;
 import ch.admin.bj.swiyu.issuer.dto.oid4vci.DeferredCredentialEndpointRequestDto;
+import ch.admin.bj.swiyu.issuer.common.exception.CredentialOfferNotProcessableException;
 import ch.admin.bj.swiyu.issuer.common.exception.OAuthException;
 import ch.admin.bj.swiyu.issuer.common.exception.Oid4vcException;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.*;
 import ch.admin.bj.swiyu.issuer.domain.openid.credentialrequest.CredentialResponseEncryptionClass;
 import ch.admin.bj.swiyu.issuer.service.CredentialBuilder;
+import ch.admin.bj.swiyu.issuer.service.CredentialOfferExpirationService;
 import ch.admin.bj.swiyu.issuer.service.offer.CredentialFormatFactory;
-import ch.admin.bj.swiyu.issuer.service.offer.CredentialOfferUtil;
 import ch.admin.bj.swiyu.issuer.service.enc.JweService;
 import ch.admin.bj.swiyu.issuer.service.OAuthService;
 import ch.admin.bj.swiyu.issuer.service.webhook.EventProducerService;
@@ -39,6 +40,7 @@ public class DeferredCredentialService {
     private final OAuthService oAuthService;
     private final EventProducerService eventProducerService;
     private final CredentialStateMachine credentialStateMachine;
+    private final CredentialOfferExpirationService credentialOfferExpirationService;
 
     /**
      * Issues a deferred credential using the OID4VCI 2.0 flow.
@@ -130,12 +132,10 @@ public class DeferredCredentialService {
             DeferredCredentialEndpointRequestDto deferredCredentialRequest,
             String accessToken) {
 
-        CredentialOffer credentialOffer = CredentialOfferUtil.getExpirationCheckedCredentialOffer(
+        CredentialOffer credentialOffer = credentialOfferExpirationService.expireCredentialOfferIfExpired(
                 getCredentialOfferByTransactionIdAndAccessToken(
                         deferredCredentialRequest.transactionId(),
-                        accessToken),
-                credentialStateMachine,
-                credentialOfferRepository);
+                        accessToken));
 
         validateOfferProcessable(credentialOffer);
 
@@ -152,7 +152,7 @@ public class DeferredCredentialService {
      */
     void validateOfferProcessable(CredentialOffer credentialOffer) {
         if (!credentialOffer.isProcessableOffer()) {
-            throw new Oid4vcException(CREDENTIAL_REQUEST_DENIED,
+            throw new CredentialOfferNotProcessableException(
                     "The credential cannot be issued anymore, the offer was either cancelled or expired",
                     Map.of(
                             "offerId", credentialOffer.getId(),

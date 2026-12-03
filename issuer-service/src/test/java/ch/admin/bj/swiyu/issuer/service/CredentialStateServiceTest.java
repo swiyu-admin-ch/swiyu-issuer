@@ -1,17 +1,24 @@
 package ch.admin.bj.swiyu.issuer.service;
 
+import ch.admin.bj.swiyu.issuer.domain.credentialoffer.statemachine.CredentialManagementAction;
+import ch.admin.bj.swiyu.issuer.domain.credentialoffer.statemachine.CredentialOfferAction;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.statemachine.CredentialStateMachineConfig;
+import ch.admin.bj.swiyu.issuer.domain.credentialoffer.statemachine.CredentialStateMachineFactory;
+import ch.admin.bj.swiyu.issuer.domain.credentialoffer.statemachine.EventProducerAction;
 import ch.admin.bj.swiyu.issuer.dto.credentialofferstatus.UpdateStatusResponseDto;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.*;
 import ch.admin.bj.swiyu.issuer.service.persistence.CredentialPersistenceService;
 import ch.admin.bj.swiyu.issuer.service.statuslist.StatusListPersistenceService;
+import ch.admin.bj.swiyu.issuer.service.webhook.EventProducerService;
 import ch.admin.bj.swiyu.issuer.service.webhook.OfferStateChangeEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.Random;
@@ -28,8 +35,6 @@ class CredentialStateServiceTest {
     @Mock
     private CredentialStateMachine credentialStateMachine;
     @Mock
-    private ApplicationEventPublisher applicationEventPublisher;
-    @Mock
     private CredentialPersistenceService persistenceService;
     @Mock
     private StatusListPersistenceService statusListPersistenceService;
@@ -41,7 +46,6 @@ class CredentialStateServiceTest {
         mocks = MockitoAnnotations.openMocks(this);
         stateService = new CredentialStateService(
                 credentialStateMachine,
-                applicationEventPublisher,
                 persistenceService,
                 statusListPersistenceService);
     }
@@ -54,10 +58,11 @@ class CredentialStateServiceTest {
     }
 
     /**
-     * Happy path: expiring an offer must send EXPIRE to the state machine and publish an offer state change event.
+     * Happy path: expiring an offer must send EXPIRE to the state machine and persist the updated offer.
+     * The state-change event is published by the EXPIRE transition action (covered by CredentialStateMachineTest).
      */
     @Test
-    void expireOfferAndPublish_shouldExpireAndPublishEvent() {
+    void expireOfferAndPublish_shouldExpireAndPersistOffer() {
         var mgmt = CredentialManagement.builder().id(UUID.randomUUID()).build();
         var offerId = UUID.randomUUID();
         var offer = CredentialOffer.builder()
@@ -72,18 +77,44 @@ class CredentialStateServiceTest {
             return null;
         }).when(credentialStateMachine)
                 .sendEventAndUpdateStatus(eq(offer), eq(CredentialStateMachineConfig.CredentialOfferEvent.EXPIRE));
+        when(persistenceService.saveCredentialOffer(offer)).thenReturn(offer);
 
-        stateService.expireOfferAndPublish(offer);
+        var result = stateService.expireOfferAndPublish(offer);
 
+        assertSame(offer, result);
         verify(credentialStateMachine, times(1)).sendEventAndUpdateStatus(
                 eq(offer), eq(CredentialStateMachineConfig.CredentialOfferEvent.EXPIRE));
+        verify(persistenceService, times(1)).saveCredentialOffer(offer);
+    }
 
-        var eventCaptor = org.mockito.ArgumentCaptor.forClass(Object.class);
+    /**
+     * Verifies that expiring an offer publishes exactly one state-change event.
+     *
+     * <p>The event is produced by the {@code EXPIRE} transition action. A second explicit publication from
+     * {@link CredentialStateService} would duplicate webhooks, so the count is part of the contract.</p>
+     */
+    @Test
+    void expireOfferAndPublish_publishesExactlyOneStateChangeEvent() {
+        var applicationEventPublisher = mock(ApplicationEventPublisher.class);
+        var eventProducerService = new EventProducerService(applicationEventPublisher, new ObjectMapper());
+        var eventActions = new EventProducerAction(eventProducerService);
+        var managementActions = new CredentialManagementAction(persistenceService, statusListPersistenceService);
+        var realStateMachine = new CredentialStateMachine(
+                new CredentialStateMachineFactory(eventActions, new CredentialOfferAction(), managementActions));
+        var service = new CredentialStateService(realStateMachine, persistenceService, statusListPersistenceService);
+
+        var offer = CredentialOffer.builder()
+                .id(UUID.randomUUID())
+                .credentialStatus(CredentialOfferStatusType.OFFERED)
+                .build();
+        when(persistenceService.saveCredentialOffer(offer)).thenReturn(offer);
+
+        service.expireOfferAndPublish(offer);
+
+        var eventCaptor = ArgumentCaptor.forClass(OfferStateChangeEvent.class);
         verify(applicationEventPublisher, times(1)).publishEvent(eventCaptor.capture());
-        assertInstanceOf(OfferStateChangeEvent.class, eventCaptor.getValue());
-        var evt = (OfferStateChangeEvent) eventCaptor.getValue();
-        assertEquals(offerId, evt.credentialOfferId());
-        assertEquals(CredentialOfferStatusType.EXPIRED, evt.newState());
+        assertEquals(offer.getId(), eventCaptor.getValue().credentialOfferId());
+        assertEquals(CredentialOfferStatusType.EXPIRED, eventCaptor.getValue().newState());
     }
 
     /**
@@ -100,7 +131,6 @@ class CredentialStateServiceTest {
 
         verify(credentialStateMachine, times(1)).sendEventAndUpdateStatus(
                 eq(offer), eq(CredentialStateMachineConfig.CredentialOfferEvent.READY));
-        verifyNoInteractions(applicationEventPublisher);
     }
 
 

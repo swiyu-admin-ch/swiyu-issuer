@@ -3,8 +3,8 @@ package ch.admin.bj.swiyu.issuer.service.credential;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.*;
 import ch.admin.bj.swiyu.issuer.dto.oid4vci.CredentialEnvelopeDto;
 import ch.admin.bj.swiyu.issuer.dto.oid4vci.issuance.CreateCredentialRequestDto;
+import ch.admin.bj.swiyu.issuer.service.CredentialOfferExpirationService;
 import ch.admin.bj.swiyu.issuer.service.OAuthService;
-import ch.admin.bj.swiyu.issuer.service.offer.CredentialOfferUtil;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -23,8 +23,7 @@ public class CredentialIssuanceService {
     private final OAuthService oAuthService;
     private final CredentialEnvelopeService credentialEnvelopeService;
     private final CredentialRenewalService credentialRenewalService;
-    private final CredentialStateMachine credentialStateMachine;
-    private final CredentialOfferRepository credentialOfferRepository;
+    private final CredentialOfferExpirationService credentialOfferExpirationService;
 
     /**
      * Issues a credential for OID4VCI 2.0 requests, including renewal flow if no offer is in progress.
@@ -73,6 +72,6 @@ public class CredentialIssuanceService {
      * @param mgmt the credential management session
      */
     private void checkIfAnyOfferExpiredAndUpdate(CredentialManagement mgmt) {
-        mgmt.getCredentialOffers().forEach(offer -> CredentialOfferUtil.getExpirationCheckedCredentialOffer(offer, credentialStateMachine, credentialOfferRepository));
+        mgmt.getCredentialOffers().forEach(credentialOfferExpirationService::expireCredentialOfferIfExpired);
     }
 }

@@ -24,7 +24,8 @@ public enum CredentialOfferStatusType {
     private static final Set<CredentialOfferStatusType> UNISSUED_TERMINAL_STATES = Set.of(EXPIRED, CANCELLED);
     private static final Set<CredentialOfferStatusType> TERMINAL_STATES =
             Set.of(EXPIRED, CANCELLED, ISSUED);
-    private static final List<CredentialOfferStatusType> EXPIRABLE_STATES = List.of(CredentialOfferStatusType.OFFERED,
+    private static final List<CredentialOfferStatusType> EXPIRABLE_STATES = List.of(CredentialOfferStatusType.INIT,
+            CredentialOfferStatusType.OFFERED,
             CredentialOfferStatusType.IN_PROGRESS,
             CredentialOfferStatusType.DEFERRED,
             CredentialOfferStatusType.READY,
