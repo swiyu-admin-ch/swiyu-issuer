@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Ed25519 is now supported for Key Attestations in addition EC-Keys `(#1655)`
+- Ed25519 is now supported for Key Attestations in addition to EC-Keys (#1655)
 
 ### Changed
 
