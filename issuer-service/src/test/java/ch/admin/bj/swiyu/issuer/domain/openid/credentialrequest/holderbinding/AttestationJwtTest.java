@@ -6,10 +6,12 @@ import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.ECDSASigner;
+import com.nimbusds.jose.crypto.Ed25519Signer;
 import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
+import com.nimbusds.jose.jwk.gen.OctetKeyPairGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.Assertions;
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.text.ParseException;
 import java.time.Instant;
@@ -34,7 +37,6 @@ class AttestationJwtTest {
     @BeforeEach
     void setup() throws JOSEException {
         signingKey = new ECKeyGenerator(Curve.P_256).keyID(DEFAULT_ISSUER + "#key-1").keyUse(KeyUse.SIGNATURE).generate();
-
     }
 
     /**
@@ -59,6 +61,34 @@ class AttestationJwtTest {
                         .claim("key_storage", List.of(AttackPotentialResistance.ISO_18045_ENHANCED_BASIC.getValue()))
                         .build());
         attestation.sign(new ECDSASigner(signingKey));
+        var parsedJwt = attestation.serialize();
+
+        Assertions.assertDoesNotThrow(() -> AttestationJwt.parseJwt(parsedJwt, true));
+    }
+
+    /**
+     * If only the issuer is checked for being trusted and the key id is used to resolve the public key, it is
+     */
+    @ParameterizedTest(name = "should accept JWT when keyID={0}, issuerDid={1}")
+    @CsvSource({
+            "did:webvh:scid:example.issuer#key-1, did:webvh:scid:example.issuer",
+            "did:webvh:scid:example.issuer#key-1,"
+    })
+    void parseJwt_withValidJwt_usingEd25519_returnsAttestationJwt(String attackerKeyID, String issuerDid) throws JOSEException {
+        var signingKey = new OctetKeyPairGenerator(Curve.Ed25519).keyID(DEFAULT_ISSUER + "#key-1").generate();
+        var attestation = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.Ed25519)
+                .keyID(attackerKeyID)
+                .type(new JOSEObjectType("key-attestation+jwt"))
+                .customParam("profile_version", SwissProfileVersions.ISSUANCE_PROFILE_VERSION)
+                .build(),
+                new JWTClaimsSet.Builder()
+                        .issuer(issuerDid)
+                        .issueTime(new Date())
+                        .expirationTime(Date.from(Instant.now().plusSeconds(5 * 60)))
+                        .claim("attested_keys", List.of(signingKey.toPublicJWK().toJSONObject()))
+                        .claim("key_storage", List.of(AttackPotentialResistance.ISO_18045_ENHANCED_BASIC.getValue()))
+                        .build());
+        attestation.sign(new Ed25519Signer(signingKey));
         var parsedJwt = attestation.serialize();
 
         Assertions.assertDoesNotThrow(() -> AttestationJwt.parseJwt(parsedJwt, true));
