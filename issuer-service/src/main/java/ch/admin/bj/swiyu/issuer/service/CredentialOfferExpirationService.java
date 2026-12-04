@@ -1,8 +1,6 @@
 package ch.admin.bj.swiyu.issuer.service;
 
-import ch.admin.bj.swiyu.issuer.common.exception.BadRequestException;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialOffer;
-import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialOfferStatusType;
 import ch.admin.bj.swiyu.issuer.service.persistence.CredentialPersistenceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,11 +11,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 /**
- * Service responsible for expiring a single credential offer.
+ * Service responsible for expiring credential offers.
  *
- * <p>Each offer is expired in its own transaction. This isolates failures: an offer which can not be read or can not
- * be transitioned (e.g. because its persisted data is invalid or outdated) is rolled back on its own and does not
- * affect the expiration of any other offer.</p>
+ * <p>{@link #expireOffer(UUID)} runs in its own transaction and is used by the expiration scheduler.
+ * {@link #expireCredentialOfferIfExpired(CredentialOffer)} joins the caller's transaction and is used when an offer
+ * has already been loaded by the request/management flow.</p>
  */
 @Service
 @Slf4j
@@ -28,7 +26,7 @@ public class CredentialOfferExpirationService {
     private final CredentialStateService stateService;
 
     /**
-     * Expires the offer by ID if it is in an expirable state and past its expiration timestamp.
+     * Expires the offer by ID if it has an unprocessed expiration in a new transaction.
      *
      * @param offerId the UUID of the offer
      * @return {@code true} if the offer was expired, {@code false} if it was skipped because it is no longer expired
@@ -38,7 +36,7 @@ public class CredentialOfferExpirationService {
     public boolean expireOffer(UUID offerId) {
         var offer = persistenceService.findCredentialOfferByIdForUpdate(offerId);
 
-        if (!isExpired(offer)) {
+        if (!offer.hasUnprocessedExpiration()) {
             log.debug("Skipping credential offer {} in status {} with expiration timestamp {}: no longer expired",
                     offerId, offer.getCredentialStatus(), offer.getOfferExpirationTimestamp());
             return false;
@@ -49,20 +47,16 @@ public class CredentialOfferExpirationService {
     }
 
     /**
-     * Expires an offer by updating its state and publishing an event.
+     * Expires the offer within the caller's transaction if it has an unprocessed expiration.
      *
-     * @param offer the offer to expire
-     * @throws BadRequestException if the offer is already in a terminal state
-     * @return either expired {@link CredentialOffer} or returns it untouched
+     * @param offer the offer to check and potentially expire
+     * @return the same offer instance, marked as expired if applicable
      */
     @Transactional(propagation = Propagation.REQUIRED)
     public CredentialOffer expireCredentialOfferIfExpired(CredentialOffer offer) {
-        return isExpired(offer) ? stateService.expireOfferAndPublish(offer) : offer;
-    }
-
-    // expire if offer is in an expirable state and timestamp is in past
-    private boolean isExpired(CredentialOffer offer) {
-        return CredentialOfferStatusType.getExpirableStates().contains(offer.getCredentialStatus())
-                && offer.hasExpirationTimeStampPassed();
+        if (offer.hasUnprocessedExpiration()) {
+            stateService.expireOfferAndPublish(offer);
+        }
+        return offer;
     }
 }

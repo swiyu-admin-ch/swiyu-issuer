@@ -2,17 +2,14 @@ package ch.admin.bj.swiyu.issuer.service;
 
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialManagement;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialOffer;
-import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialOfferStatusType;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialStateMachine;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.statemachine.CredentialStateMachineConfig;
 import ch.admin.bj.swiyu.issuer.dto.credentialofferstatus.UpdateStatusResponseDto;
 import ch.admin.bj.swiyu.issuer.service.management.CredentialManagementMapper;
 import ch.admin.bj.swiyu.issuer.service.persistence.CredentialPersistenceService;
 import ch.admin.bj.swiyu.issuer.service.statuslist.StatusListPersistenceService;
-import ch.admin.bj.swiyu.issuer.service.webhook.OfferStateChangeEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -30,24 +27,21 @@ import java.util.UUID;
 public class CredentialStateService {
 
     private final CredentialStateMachine credentialStateMachine;
-    private final ApplicationEventPublisher applicationEventPublisher;
     private final CredentialPersistenceService persistenceService;
     private final StatusListPersistenceService statusListPersistenceService;
 
 
     /**
-     * Updates the offer state to EXPIRED and publishes an event.
+     * Updates the offer state to EXPIRED and persists it.
+     * The state change event is published by the {@code EXPIRE} transition action.
      *
      * @param credentialOffer the credential offer to expire
+     * @return the persisted, expired offer
      */
     public CredentialOffer expireOfferAndPublish(CredentialOffer credentialOffer) {
         credentialStateMachine.sendEventAndUpdateStatus(
                 credentialOffer,
                 CredentialStateMachineConfig.CredentialOfferEvent.EXPIRE);
-
-        publishOfferStateChangeEvent(
-                credentialOffer.getId(),
-                credentialOffer.getCredentialStatus());
 
         return persistenceService.saveCredentialOffer(credentialOffer);
     }
@@ -62,23 +56,6 @@ public class CredentialStateService {
                 credentialOffer,
                 CredentialStateMachineConfig.CredentialOfferEvent.READY);
     }
-
-    /**
-     * Publishes a state change event for a credential offer.
-     *
-     * @param credentialOfferId      the credential offer ID
-     * @param state                  the new state
-     */
-    private void publishOfferStateChangeEvent(
-            UUID credentialOfferId,
-            CredentialOfferStatusType state) {
-
-        var stateChangeEvent = new OfferStateChangeEvent(
-                credentialOfferId,
-                state);
-        applicationEventPublisher.publishEvent(stateChangeEvent);
-    }
-
 
     /**
      * Handle status changes for post-issuance process.

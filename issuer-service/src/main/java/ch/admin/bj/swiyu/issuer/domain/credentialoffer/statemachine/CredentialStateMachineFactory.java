@@ -143,6 +143,11 @@ public class CredentialStateMachineFactory {
             builder.configureTransitions()
                     // Initial transitions
                     .withExternal()
+                    .source(CredentialOfferStatusType.INIT).target(CredentialOfferStatusType.EXPIRED)
+                    .event(CredentialStateMachineConfig.CredentialOfferEvent.EXPIRE)
+                    .action(eventActions.offerStateChange())
+                    .and()
+                    .withExternal()
                     .source(CredentialOfferStatusType.INIT).target(CredentialOfferStatusType.OFFERED)
                     .event(CredentialStateMachineConfig.CredentialOfferEvent.CREATED)
                     .action(eventActions.offerStateChange())
