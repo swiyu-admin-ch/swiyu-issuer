@@ -189,6 +189,9 @@ application:
   business-issuer-renewal-api-key-header: "${BUSINESS_ISSUER_RENEWAL_API_KEY_HEADER:}"
   business-issuer-renewal-api-key-value: "${BUSINESS_ISSUER_RENEWAL_API_KEY_VALUE:}"
   enable-suspended-renewal: "${ENABLE_SUSPENDED_RENEWAL:false}"
+  # Use the default HSM key when a configuration override has its own verification method but no key_id.
+  # Only enable if that verification method references the public key of the default HSM key in the DID document.
+  allow-default-hsm-key-fallback: "${ALLOW_DEFAULT_HSM_KEY_FALLBACK:false}"
   tx-code-retries: "${CREDENTIAL_OFFER_TX_CODE_RETRIES:4}" # Number of retires a holder has to provide the correct transaction code when fetching the initial access token. 4 retries means a holder has 5 attempts in total
 
   # JSON file holding OpenID Connect configuration

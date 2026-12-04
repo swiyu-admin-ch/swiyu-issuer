@@ -67,6 +67,7 @@
         <jackson-annotations.version>2.23</jackson-annotations.version>
         <jackson-core.version>2.23.0</jackson-core.version>
         <jackson3.version>3.3.0</jackson3.version>
+        <!-- Fixes SNYK-JAVA-ORGPOSTGRESQL-22911540, -22922528, -22928030, -22946104, -22953403, -22957226, -22957227 -->
         <postgres.version>42.7.15</postgres.version>
     </properties>
 
