@@ -1,7 +1,7 @@
 package ch.admin.bj.swiyu.issuer.service.trustregistry.pact;
 
 import au.com.dius.pact.consumer.MockServer;
-import ch.admin.bj.swiyu.core.trust.client.api.TrustProtocol20Api;
+import ch.admin.bj.swiyu.core.trust.client.api.Statements20Api;
 import ch.admin.bj.swiyu.core.trust.client.invoker.ApiClient;
 import ch.admin.bj.swiyu.issuer.common.config.SwiyuProperties;
 import ch.admin.bj.swiyu.issuer.service.enc.CacheMaintenanceService;
@@ -46,7 +46,7 @@ final class TrustRegistryConsumerPactSupport {
         when(swiyuProperties.trustRegistry()).thenReturn(trustRegistryProperties);
 
         return new TrustStatementCacheService(
-                new TrustProtocol20Api(apiClient),
+                new Statements20Api(apiClient),
                 swiyuProperties,
                 mock(TrustStatementValidator.class),
                 mock(CacheMaintenanceService.class));

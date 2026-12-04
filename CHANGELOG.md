@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bump `generic-java-lib` to 3.5.0 for Ed25519 DID resolution support and a fix for dropped null values in SD-JWT
   array element disclosures
 
+- Update Trust Protocol API, fixing issues with pagination `(#1604)`
+
 ### Fixed
 
 - Deferred credential requests now expire an offer whose expiration timestamp has passed before validating it for
