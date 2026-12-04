@@ -147,7 +147,8 @@ public class TrustStatementCacheService {
      */
     private List<ValidatedSingleTrustStatement> fetchProtectedIssuanceAuthorizationTrustStatements(String issuerDid) {
         try {
-            var jwts = statements20Api.getNewestPiaTS(issuerDid, null).block();
+            var jwts = Optional.ofNullable(
+                    statements20Api.getNewestPiaTS(issuerDid, null).block()).orElse(List.of());
 
             log.debug("Fetched {} piaTS JWT(s) for issuer {}", jwts.size(), issuerDid);
             return jwts.stream()
