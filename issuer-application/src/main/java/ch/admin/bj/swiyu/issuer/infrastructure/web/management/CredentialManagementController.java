@@ -129,7 +129,7 @@ public class CredentialManagementController {
     }
 
     @Timed
-    @PatchMapping(value = "v2/{credentialManagementId}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PatchMapping(value = "/v2/{credentialManagementId}", consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Update the status of an offer or the verifiable credential associated with the id. This is only for deferred flows. The status is set to ready for issuance",
             responses = {
                     @ApiResponse(
