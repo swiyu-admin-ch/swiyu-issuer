@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Unmaintained VC relationships no longer attempt to use potentially deleted keys from HSM to sign issuer metadata.
   Instead, a 410 GONE message will be displayed to inform the wallet that with that tenant id no new signed metadata can
   be fetched. `(#1651)`
+- When creating a VC with an array, null values can now be used eg. `"disclosed_array"=["A", null, "B]"` `(#1396)
 
 ### Removed
 
