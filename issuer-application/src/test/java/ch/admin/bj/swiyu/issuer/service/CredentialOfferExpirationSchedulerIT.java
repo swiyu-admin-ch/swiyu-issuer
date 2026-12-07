@@ -36,6 +36,7 @@ class CredentialOfferExpirationSchedulerIT {
     @Test
     void testExpireOffersAllCredentialStatusType() {
         final List<CredentialOfferStatusType> expirableStatus = List.of(
+                CredentialOfferStatusType.INIT,
                 CredentialOfferStatusType.OFFERED,
                 CredentialOfferStatusType.IN_PROGRESS,
                 CredentialOfferStatusType.DEFERRED,

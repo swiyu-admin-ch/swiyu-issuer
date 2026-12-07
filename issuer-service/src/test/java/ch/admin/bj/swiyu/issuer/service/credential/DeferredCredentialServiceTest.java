@@ -1,18 +1,18 @@
 package ch.admin.bj.swiyu.issuer.service.credential;
 
-import ch.admin.bj.swiyu.issuer.domain.credentialoffer.statemachine.CredentialStateMachineConfig;
-import ch.admin.bj.swiyu.issuer.dto.callback.CallbackErrorEventTypeDto;
-import ch.admin.bj.swiyu.issuer.dto.oid4vci.CredentialEnvelopeDto;
-import ch.admin.bj.swiyu.issuer.dto.oid4vci.DeferredCredentialEndpointRequestDto;
-import ch.admin.bj.swiyu.issuer.common.exception.OAuthException;
+import ch.admin.bj.swiyu.issuer.common.exception.CredentialOfferNotProcessableException;
 import ch.admin.bj.swiyu.issuer.common.exception.Oid4vcException;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.*;
+import ch.admin.bj.swiyu.issuer.domain.credentialoffer.statemachine.CredentialStateMachineConfig;
 import ch.admin.bj.swiyu.issuer.domain.openid.credentialrequest.CredentialRequestClass;
 import ch.admin.bj.swiyu.issuer.domain.openid.metadata.IssuerMetadata;
+import ch.admin.bj.swiyu.issuer.dto.oid4vci.CredentialEnvelopeDto;
+import ch.admin.bj.swiyu.issuer.dto.oid4vci.DeferredCredentialEndpointRequestDto;
 import ch.admin.bj.swiyu.issuer.service.CredentialBuilder;
-import ch.admin.bj.swiyu.issuer.service.offer.CredentialFormatFactory;
-import ch.admin.bj.swiyu.issuer.service.enc.JweService;
+import ch.admin.bj.swiyu.issuer.service.CredentialOfferExpirationService;
 import ch.admin.bj.swiyu.issuer.service.OAuthService;
+import ch.admin.bj.swiyu.issuer.service.enc.JweService;
+import ch.admin.bj.swiyu.issuer.service.offer.CredentialFormatFactory;
 import ch.admin.bj.swiyu.issuer.service.webhook.EventProducerService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,6 +48,8 @@ class DeferredCredentialServiceTest {
     @Mock
     private CredentialStateMachine credentialStateMachine;
     @Mock
+    private CredentialOfferExpirationService credentialOfferExpirationService;
+    @Mock
     private CredentialBuilder builder;
 
     @InjectMocks
@@ -58,6 +60,8 @@ class DeferredCredentialServiceTest {
     @BeforeEach
     void init() {
         closeable = MockitoAnnotations.openMocks(this);
+        when(credentialOfferExpirationService.expireCredentialOfferIfExpired(any()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     @AfterEach
@@ -167,8 +171,10 @@ class DeferredCredentialServiceTest {
         doReturn(false).when(offer).isProcessableOffer();
 
         assertThatThrownBy(() -> service.validateOfferProcessable(offer))
-                .isInstanceOf(Oid4vcException.class)
-                .hasMessageContaining("cancelled or expired");
+                .isInstanceOf(CredentialOfferNotProcessableException.class)
+                .hasMessageContaining("cancelled or expired")
+                .extracting("error")
+                .isEqualTo(CREDENTIAL_REQUEST_DENIED);
     }
     
     @Test

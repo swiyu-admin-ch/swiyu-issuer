@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -19,12 +20,15 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.context.request.WebRequest;
 
 import java.util.Set;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @ExtendWith({OutputCaptureExtension.class, MockitoExtension.class})
 class DefaultExceptionHandlerTest {
@@ -33,6 +37,7 @@ class DefaultExceptionHandlerTest {
 
     @Mock
     private NonceService nonceService;
+
 
     @BeforeEach
     void setUp() {
@@ -71,40 +76,32 @@ class DefaultExceptionHandlerTest {
         assertEquals(errorMessage, body.getErrorDescription());
     }
 
-    @Test
-    void handleResourceNotFoundException_shouldReturnNotFound() {
+    @ParameterizedTest
+    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json"})
+    void handleResourceNotFoundException_shouldReturnNotFound(String acceptHeader) {
         var errorMessage = "Resource not found";
         var exception = new ResourceNotFoundException("Resource not found");
-        ResponseEntity<ApiErrorDto> response = handler.handleResourceNotFoundException(exception);
-        var body = response.getBody();
-
-        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
-        assertNotNull(body);
-        assertEquals(errorMessage, body.getErrorDetails());
+        ResponseEntity<Object> response = handler.handleResourceNotFoundException(exception, mockWebRequest(acceptHeader));
+        validateErrorResponse(acceptHeader, response, HttpStatus.NOT_FOUND, errorMessage);
     }
 
-    @Test
-    void handleResourceGoneException_shouldReturnGone() {
+    @ParameterizedTest
+    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json"})
+    void handleResourceGoneException_shouldReturnGone(String acceptHeader) {
         var errorMessage = "Resource is gone";
         var exception = new ResourceGoneException(errorMessage);
-        ResponseEntity<ApiErrorDto> response = handler.handleResourceGoneException(exception);
-        var body = response.getBody();
-
-        assertEquals(HttpStatus.GONE, response.getStatusCode());
-        assertNotNull(body);
-        assertEquals(errorMessage, body.getErrorDetails());
+        ResponseEntity<Object> response = handler.handleResourceGoneException(exception, mockWebRequest(acceptHeader));
+        validateErrorResponse(acceptHeader, response, HttpStatus.GONE, errorMessage);
     }
 
-    @Test
-    void handleBadRequestException_shouldReturnBadRequest() {
+    @ParameterizedTest
+    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json"})
+    void handleBadRequestException_shouldReturnBadRequest(String acceptHeader) {
         var errorMessage = "Bad Request error message";
         var exception = new BadRequestException(errorMessage);
-        ResponseEntity<ApiErrorDto> response = handler.handleBadRequestException(exception);
-        var body = response.getBody();
+        ResponseEntity<Object> response = handler.handleBadRequestException(exception, mockWebRequest(acceptHeader));
+        validateErrorResponse(acceptHeader, response, HttpStatus.BAD_REQUEST, errorMessage);
 
-        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertNotNull(body);
-        assertEquals(errorMessage, body.getErrorDetails());
     }
 
     @Test
@@ -151,42 +148,38 @@ class DefaultExceptionHandlerTest {
         assertEquals(errorMessage, body.getErrorDetails());
     }
 
-    @Test
-    void handleConfigurationException_shouldReturnInternalServerError(CapturedOutput output) {
+    @ParameterizedTest
+    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json"})
+    void handleConfigurationException_shouldReturnInternalServerError(String acceptHeader, CapturedOutput output) {
         var errorMessage = "Configuration error message";
         var exception = new ConfigurationException(errorMessage);
-        ResponseEntity<ApiErrorDto> response = handler.handleConfigurationException(exception);
-        var body = response.getBody();
+        ResponseEntity<Object> response = handler.handleConfigurationException(exception, mockWebRequest(acceptHeader));
+        validateErrorResponse(acceptHeader, response, HttpStatus.INTERNAL_SERVER_ERROR, errorMessage);
 
-        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
-        assertNotNull(body);
-        assertEquals(errorMessage, body.getErrorDetails());
 
         // test if error is logged
         assertThat(output.getAll()).contains("Configuration Exception intercepted");
     }
 
-    @Test
-    void handleDefaultException_shouldReturnInternalServerError() {
+    @ParameterizedTest
+    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json"})
+    void handleDefaultException_shouldReturnInternalServerError(String acceptHeader) {
         var errorMessage = "Default error message";
         var exception = new Exception(errorMessage);
-        ResponseEntity<ApiErrorDto> response = handler.handle(exception);
-        var body = response.getBody();
+        ResponseEntity<Object> response = handler.handle(exception, mockWebRequest(acceptHeader));
+        // We do not want to share internal errors -> No message
+        validateErrorResponse(acceptHeader, response, HttpStatus.INTERNAL_SERVER_ERROR, null);
 
-        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
-        assertNotNull(body);
     }
 
-    @Test
-    void handleCredentialException_shouldReturnBadRequest() {
+    @ParameterizedTest
+    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json"})
+    void handleCredentialException_shouldReturnBadRequest(String acceptHeader) {
         final String errorMessage = "Credential error message";
         final CredentialException exception = new CredentialException(errorMessage);
-        final ResponseEntity<ApiErrorDto> response = handler.handleBadRequestException(exception);
-        final ApiErrorDto body = response.getBody();
+        final ResponseEntity<Object> response = handler.handleBadRequestException(exception, mockWebRequest(acceptHeader));
+        validateErrorResponse(acceptHeader, response, HttpStatus.BAD_REQUEST, errorMessage);
 
-        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertNotNull(body);
-        assertEquals(errorMessage, body.getErrorDetails());
     }
 
     @Test
@@ -202,17 +195,41 @@ class DefaultExceptionHandlerTest {
         assertEquals(errorMessage, body.getErrorDescription());
     }
 
-    @Test
-    void handleConstraintViolationException_shouldReturnUnprocessableEntity() {
+    @ParameterizedTest
+    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json"})
+    void handleConstraintViolationException_shouldReturnUnprocessableEntity(String acceptHeader) {
         final ConstraintViolationException exception = new ConstraintViolationException("invalid field value", Set.of());
-        final ResponseEntity<Object> response = handler.handleConstraintViolationException(exception);
+        final ResponseEntity<Object> response = handler.handleConstraintViolationException(exception, mockWebRequest(acceptHeader));
 
-        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertThat(response.getBody()).isInstanceOf(ApiErrorDto.class);
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, response.getStatusCode());
 
-        final ApiErrorDto body = (ApiErrorDto) response.getBody();
-        assertEquals("Unprocessable Entity", body.getErrorDescription());
-        assertEquals("invalid field value", body.getErrorDetails());
+        if (acceptHeader.contains("json")) {
+            assertNotNull(response.getBody());
+            assertThat(response.getBody()).isInstanceOf(ApiErrorDto.class);
+
+            final ApiErrorDto body = (ApiErrorDto) response.getBody();
+            assertEquals("Unprocessable Content", body.getErrorDescription());
+            assertEquals("invalid field value", body.getErrorDetails());
+        } else {
+            assertEquals("Unprocessable Content", response.getBody());
+        }
     }
+
+    private WebRequest mockWebRequest(String acceptHeader) {
+        var mockRequest = mock(WebRequest.class);
+        when(mockRequest.getHeader("Accept")).thenReturn(acceptHeader);
+        return mockRequest;
+    }
+
+    private void validateErrorResponse(String acceptHeader, ResponseEntity<Object> response, HttpStatus status, String errorMessage) {
+        assertEquals(status, response.getStatusCode());
+        if (acceptHeader.contains("json")) {
+            var body = (ApiErrorDto) response.getBody();
+            assertNotNull(body);
+            assertEquals(errorMessage, body.getErrorDetails());
+        } else {
+            assertEquals(status.getReasonPhrase(), response.getBody());
+        }
+    }
+
 }

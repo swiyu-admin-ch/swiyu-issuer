@@ -326,7 +326,7 @@ class CredentialOfferCreateIT {
 
         var responseJson = JsonParser.parseString(response.getResponse().getContentAsString()).getAsJsonObject();
 
-        assertEquals("Unprocessable Entity", responseJson.get("error_description").getAsString());
+        assertEquals("Unprocessable Content", responseJson.get("error_description").getAsString());
         assertEquals("credentialMetadata.vctMetadataUri: If provided, vct_metadata_uri must not be blank", responseJson.get("detail").getAsString());
     }
 

@@ -9,10 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Ed25519 is now supported for Key Attestations in addition to EC-Keys (#1655)
+
 ### Changed
+
+- Bump `generic-java-lib` to 3.5.0 for Ed25519 DID resolution support and a fix for dropped null values in SD-JWT
+  array element disclosures
+
+- Update Trust Protocol API, fixing issues with pagination `(#1604)`
 
 ### Fixed
 
+- Deferred credential requests now expire an offer whose expiration timestamp has passed before validating it for
+  issuance. Expired deferred offers are therefore rejected immediately instead of being left for the expiration
+  scheduler. (#1591)
+- Expired pre-authorized codes now persist the offer's expired state before the token request is rejected, so the
+  offer is cleaned up immediately instead of being left for the expiration scheduler. (#1591)
 - Status updates now persist and flush the local status list before synchronizing it
   with the status registry. A database error therefore aborts the operation before the registry is touched, and a
   registry error rolls the local changes back. The success callback is only emitted after the transaction commits this
@@ -28,6 +40,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Removed Error Callbacks. These were only triggered in the case that the Holder Key Binding was invalid. `(#1394)`
   These callbacks could be abused by malicious attackers to create a flood of messages to the Business Issuer. `(#1394)`
+
+# [5.1.2] - 2026-12-02
+
+### Added
+
+- New flag `ALLOW_DEFAULT_HSM_KEY_FALLBACK` (default `false`): a `configuration_override` without `key_id` is signed
+  with the default HSM key. See README for details. `(#1654)`
+
+### Fixed
+
+- Blank `key_id` / `key_pin` in a `configuration_override` fall back to the defaults. `(#1654)`
+- A `configuration_override` without `issuer_did` now finds the matching signing key. `(#1654)`
+
+### Security
+
+- Updated Spring Boot to `4.1.3` (Spring Framework `7.0.11`, Spring Security `7.1.3`) and PostgreSQL JDBC driver to
+  `42.7.15` to fix several critical and high Snyk findings.
+
+# [5.1.1] - 2026-11-25
+
+## Security
+- Updated Java 25 base image (`eclipse-temurin`) to **`jdk-25.0.5.1+2`** (`25.0.5.1`).
+  - Fixes **CVE-2026-114938** (Java4Shell / AVX-512 Base64 intrinsic memory corruption vulnerability) .
+  - Supersedes the temporary JVM workaround (`-XX:-UseBASE64Intrinsics`), which can now be removed from deployment configurations.
 
 ## [5.1.0] - 2026-11-10
 

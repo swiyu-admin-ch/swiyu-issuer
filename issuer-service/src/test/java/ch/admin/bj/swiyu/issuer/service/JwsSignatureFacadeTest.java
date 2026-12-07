@@ -1,5 +1,6 @@
 package ch.admin.bj.swiyu.issuer.service;
 
+import ch.admin.bj.swiyu.issuer.common.config.ApplicationProperties;
 import ch.admin.bj.swiyu.issuer.common.config.HSMProperties;
 import ch.admin.bj.swiyu.issuer.common.config.KeyOnlySignatureConfiguration;
 import ch.admin.bj.swiyu.issuer.common.config.SignatureConfigurationWithHsm;
@@ -26,12 +27,14 @@ class JwsSignatureFacadeTest {
     private final String baseConfigKeyId = baseConfig + "#key-1";
 
     private JwsSignatureService jwsSignatureService;
+    private ApplicationProperties applicationProperties;
     private JwsSignatureFacade facade;
 
     @BeforeEach
     void setUp() {
         jwsSignatureService = mock(JwsSignatureService.class);
-        facade = new JwsSignatureFacade(jwsSignatureService);
+        applicationProperties = new ApplicationProperties();
+        facade = new JwsSignatureFacade(jwsSignatureService, applicationProperties);
     }
 
     @Test
@@ -150,6 +153,123 @@ class JwsSignatureFacadeTest {
                         .verificationMethod(baseConfigKeyId)
                         .build()
         );
+    }
+
+    @Test
+    void createSigner_withVerificationMethodOverride_withHSM_withoutKeyId_fallbackDisabled_throwsConfigurationException() throws Exception {
+        SignatureConfigurationWithHsm cfg = baseConfiguration(baseConfigKeyId);
+        cfg.setHsm(hsmProperties("default-hsm-key"));
+
+        ConfigurationOverride override = new ConfigurationOverride(baseConfig, baseConfigKeyId + "-other", null, null);
+        assertThrows(ConfigurationException.class, () -> facade.createSigner(cfg, override));
+
+        verify(jwsSignatureService, never()).createSigner(any(SignatureConfigurationDto.class), any(), any());
+    }
+
+    @Test
+    void createSigner_withVerificationMethodOverride_withHSM_withoutKeyId_fallsBackToDefaultHsmKey() throws Exception {
+        applicationProperties.setAllowDefaultHsmKeyFallback(true);
+        SignatureConfigurationWithHsm cfg = baseConfiguration(baseConfigKeyId);
+        var otherVerificationMethod = baseConfigKeyId + "-other";
+        cfg.setHsm(hsmProperties("default-hsm-key"));
+
+        ConfigurationOverride override = new ConfigurationOverride(baseConfig, otherVerificationMethod, null, null);
+        assertDoesNotThrow(() -> facade.createSigner(cfg, override));
+
+        ArgumentCaptor<SignatureConfigurationDto> captor = ArgumentCaptor.forClass(SignatureConfigurationDto.class);
+        verify(jwsSignatureService).createSigner(captor.capture(), isNull(), isNull());
+        assertThat(captor.getValue()).usingRecursiveComparison().isEqualTo(
+                SignatureConfigurationDto.builder()
+                        .keyManagementMethod("key")
+                        .privateKey("private-key")
+                        .hsm(toHSMProperties(hsmProperties("default-hsm-key")))
+                        .pkcs11Config(null)
+                        .verificationMethod(baseConfigKeyId)
+                        .build()
+        );
+    }
+
+    @Test
+    void createSigner_withVerificationMethodOverride_withHSM_withoutKeyIdAndIssuerDid_fallsBackToDefaultHsmKey() throws Exception {
+        applicationProperties.setAllowDefaultHsmKeyFallback(true);
+        SignatureConfigurationWithHsm cfg = baseConfiguration(baseConfigKeyId);
+        cfg.setHsm(hsmProperties("default-hsm-key"));
+
+        ConfigurationOverride override = new ConfigurationOverride(null, baseConfigKeyId + "-other", null, null);
+        assertDoesNotThrow(() -> facade.createSigner(cfg, override));
+
+        verify(jwsSignatureService).createSigner(any(SignatureConfigurationDto.class), isNull(), isNull());
+    }
+
+    @Test
+    void createSigner_withVerificationMethodOverride_withHSM_withoutKeyId_prefersMatchingSigningKey() throws Exception {
+        applicationProperties.setAllowDefaultHsmKeyFallback(true);
+        SignatureConfigurationWithHsm cfg = baseConfiguration(baseConfigKeyId);
+        var otherVerificationMethod = baseConfigKeyId + "-other";
+        cfg.setHsm(hsmProperties("default-hsm-key"));
+        cfg.setSigningKeys(List.of(keySignatureConfiguration(otherVerificationMethod)));
+
+        ConfigurationOverride override = new ConfigurationOverride(baseConfig, otherVerificationMethod, null, null);
+        assertDoesNotThrow(() -> facade.createSigner(cfg, override));
+
+        ArgumentCaptor<SignatureConfigurationDto> captor = ArgumentCaptor.forClass(SignatureConfigurationDto.class);
+        verify(jwsSignatureService).createSigner(captor.capture(), isNull(), isNull());
+        assertThat(captor.getValue().getVerificationMethod()).isEqualTo(otherVerificationMethod);
+        assertThat(captor.getValue().getHsm()).isNull();
+    }
+
+    @Test
+    void createSigner_withVerificationMethodOverride_withHSM_withoutKeyIdAndIssuerDid_prefersMatchingSigningKey() throws Exception {
+        applicationProperties.setAllowDefaultHsmKeyFallback(true);
+        SignatureConfigurationWithHsm cfg = baseConfiguration(baseConfigKeyId);
+        var otherVerificationMethod = baseConfigKeyId + "-other";
+        cfg.setHsm(hsmProperties("default-hsm-key"));
+        cfg.setSigningKeys(List.of(keySignatureConfiguration(otherVerificationMethod)));
+
+        ConfigurationOverride override = new ConfigurationOverride(null, otherVerificationMethod, null, null);
+        assertDoesNotThrow(() -> facade.createSigner(cfg, override));
+
+        ArgumentCaptor<SignatureConfigurationDto> captor = ArgumentCaptor.forClass(SignatureConfigurationDto.class);
+        verify(jwsSignatureService).createSigner(captor.capture(), isNull(), isNull());
+        assertThat(captor.getValue().getVerificationMethod()).isEqualTo(otherVerificationMethod);
+        assertThat(captor.getValue().getHsm()).isNull();
+    }
+
+    @Test
+    void createSigner_withVerificationMethodOverride_withoutIssuerDid_fallbackDisabled_usesMatchingSigningKey() throws Exception {
+        SignatureConfigurationWithHsm cfg = baseConfiguration(baseConfigKeyId);
+        var otherVerificationMethod = baseConfigKeyId + "-other";
+        cfg.setSigningKeys(List.of(keySignatureConfiguration(otherVerificationMethod)));
+
+        ConfigurationOverride override = new ConfigurationOverride(null, otherVerificationMethod, null, null);
+        assertDoesNotThrow(() -> facade.createSigner(cfg, override));
+
+        ArgumentCaptor<SignatureConfigurationDto> captor = ArgumentCaptor.forClass(SignatureConfigurationDto.class);
+        verify(jwsSignatureService).createSigner(captor.capture(), isNull(), isNull());
+        assertThat(captor.getValue().getVerificationMethod()).isEqualTo(otherVerificationMethod);
+    }
+
+    @Test
+    void createSigner_withBlankKeyIdAndKeyPin_withHSM_passesNullToUseDefaults() throws Exception {
+        applicationProperties.setAllowDefaultHsmKeyFallback(true);
+        SignatureConfigurationWithHsm cfg = baseConfiguration(baseConfigKeyId);
+        cfg.setHsm(hsmProperties("default-hsm-key"));
+
+        facade.createSigner(cfg, new ConfigurationOverride(baseConfig, baseConfigKeyId + "-other", "", "  "));
+        facade.createSigner(cfg, new ConfigurationOverride(baseConfig, baseConfigKeyId + "-other", "  ", ""));
+
+        verify(jwsSignatureService, times(2)).createSigner(any(SignatureConfigurationDto.class), isNull(), isNull());
+    }
+
+    @Test
+    void createSigner_withKeyIdButWithoutKeyPin_withHSM_passesKeyIdAndNullPin() throws Exception {
+        SignatureConfigurationWithHsm cfg = baseConfiguration(baseConfigKeyId);
+        cfg.setHsm(hsmProperties("default-hsm-key"));
+
+        ConfigurationOverride override = new ConfigurationOverride(baseConfig, baseConfigKeyId + "-other", "override-key", null);
+        assertDoesNotThrow(() -> facade.createSigner(cfg, override));
+
+        verify(jwsSignatureService).createSigner(any(SignatureConfigurationDto.class), eq("override-key"), isNull());
     }
 
     @Test

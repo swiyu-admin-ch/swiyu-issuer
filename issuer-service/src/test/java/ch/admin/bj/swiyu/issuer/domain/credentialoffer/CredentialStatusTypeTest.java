@@ -11,12 +11,13 @@ class CredentialStatusTypeTest {
     @Test
     void testGetExpirableStates() {
         List<CredentialOfferStatusType> status = CredentialOfferStatusType.getExpirableStates();
+        assertTrue(status.contains(CredentialOfferStatusType.INIT));
         assertTrue(status.contains(CredentialOfferStatusType.OFFERED));
         assertTrue(status.contains(CredentialOfferStatusType.IN_PROGRESS));
         assertTrue(status.contains(CredentialOfferStatusType.DEFERRED));
         assertTrue(status.contains(CredentialOfferStatusType.READY));
         assertTrue(status.contains(CredentialOfferStatusType.REQUESTED));
-        assertEquals(5, status.size());
+        assertEquals(6, status.size());
     }
 
     @Test
