@@ -8,12 +8,10 @@ import jakarta.validation.ConstraintViolationException;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.dao.PessimisticLockingFailureException;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.HttpStatusCode;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.*;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -70,14 +68,14 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity<ApiErrorDto> handleResourceNotFoundException(final ResourceNotFoundException exception) {
+    public ResponseEntity<Object> handleResourceNotFoundException(final ResourceNotFoundException exception, WebRequest request) {
+        log.debug("Resource not found", exception);
         final ApiErrorDto apiErrorV2 = ApiErrorDto.builder()
                 .errorDescription(NOT_FOUND.getReasonPhrase())
                 .errorDetails(exception.getMessage())
                 .status(NOT_FOUND)
                 .build();
-        log.debug("Resource not found", exception);
-        return new ResponseEntity<>(apiErrorV2, apiErrorV2.getStatus());
+        return createResponseEntity(apiErrorV2, request);
     }
 
     /**
@@ -87,25 +85,26 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
      * @return a {@code 410 GONE} response describing the resource
      */
     @ExceptionHandler(ResourceGoneException.class)
-    public ResponseEntity<ApiErrorDto> handleResourceGoneException(final ResourceGoneException exception) {
+    public ResponseEntity<Object> handleResourceGoneException(final ResourceGoneException exception, WebRequest request) {
         final ApiErrorDto apiError = ApiErrorDto.builder()
                 .errorDescription(GONE.getReasonPhrase())
                 .errorDetails(exception.getMessage())
                 .status(GONE)
                 .build();
         log.debug("Resource gone", exception);
-        return new ResponseEntity<>(apiError, apiError.getStatus());
+        return createResponseEntity(apiError, request);
     }
 
     @ExceptionHandler({BadRequestException.class, IllegalStateException.class})
-    public ResponseEntity<ApiErrorDto> handleBadRequestException(final Exception exception) {
+    public ResponseEntity<Object> handleBadRequestException(final Exception exception, WebRequest request) {
         final ApiErrorDto apiErrorV2 = ApiErrorDto.builder()
                 .errorDescription(BAD_REQUEST.getReasonPhrase())
                 .errorDetails(exception.getMessage())
                 .status(BAD_REQUEST)
                 .build();
         log.debug("Bad Request intercepted", exception);
-        return new ResponseEntity<>(apiErrorV2, apiErrorV2.getStatus());
+        return createResponseEntity(apiErrorV2, request);
+
     }
 
     /**
@@ -121,14 +120,14 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
      * @return a {@code 409 CONFLICT} response describing the conflict
      */
     @ExceptionHandler(PessimisticLockingFailureException.class)
-    public ResponseEntity<ApiErrorDto> handlePessimisticLockingFailureException(final PessimisticLockingFailureException exception) {
+    public ResponseEntity<Object> handlePessimisticLockingFailureException(final PessimisticLockingFailureException exception, WebRequest request) {
         final ApiErrorDto apiError = ApiErrorDto.builder()
                 .errorDescription(CONFLICT.getReasonPhrase())
                 .errorDetails("The requested credential is currently locked by another operation. Please retry.")
                 .status(CONFLICT)
                 .build();
         log.warn("Pessimistic lock could not be acquired in time: {}", exception.getMessage());
-        return new ResponseEntity<>(apiError, apiError.getStatus());
+        return createResponseEntity(apiError, request);
     }
 
     @ExceptionHandler({CreateStatusListException.class, UpdateStatusListException.class})
@@ -148,32 +147,32 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler({ConfigurationException.class, CredentialException.class})
-    public ResponseEntity<ApiErrorDto> handleConfigurationException(final Exception exception) {
+    public ResponseEntity<Object> handleConfigurationException(final Exception exception, WebRequest request) {
+        log.error("Configuration Exception intercepted", exception);
         final ApiErrorDto apiErrorV2 = ApiErrorDto.builder()
                 .errorDescription(INTERNAL_SERVER_ERROR.getReasonPhrase())
                 .errorDetails(exception.getMessage())
                 .status(INTERNAL_SERVER_ERROR)
                 .build();
-        log.error("Configuration Exception intercepted", exception);
-        return new ResponseEntity<>(apiErrorV2, apiErrorV2.getStatus());
+        return createResponseEntity(apiErrorV2, request);
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity<Object> handleConstraintViolationException(final Exception exception) {
+    public ResponseEntity<Object> handleConstraintViolationException(final Exception exception, WebRequest request) {
         var errors = exception.getMessage();
 
-        return handleUnprocessableEntity(errors);
+        return handleUnprocessableEntity(errors, request);
     }
 
     @ExceptionHandler
-    public ResponseEntity<ApiErrorDto> handle(final Exception exception) {
+    public ResponseEntity<Object> handle(final Exception exception, WebRequest request) {
         final ApiErrorDto apiErrorV2 = ApiErrorDto.builder()
                 .errorDescription(INTERNAL_SERVER_ERROR.getReasonPhrase())
                 .status(INTERNAL_SERVER_ERROR)
                 .build();
 
         log.error("Unknown Exception occurred", exception);
-        return new ResponseEntity<>(apiErrorV2, apiErrorV2.getStatus());
+        return createResponseEntity(apiErrorV2, request);
     }
 
     @ExceptionHandler
@@ -193,7 +192,7 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler
-    public ResponseEntity<ErrorResponse> handleSignedMetadataUnsupportedException(final SignedMetadataUnsupportedException ex) {
+    public ResponseEntity<ErrorResponse> handleSignedMetadataUnsupportedException(final SignedMetadataUnsupportedException ex, WebRequest request) {
         ErrorResponse err = new NotAcceptableStatusException(
                 "Only supports application/json for the used endpoint");
 
@@ -216,18 +215,36 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
                 ).sorted()
                 .collect(Collectors.joining(", "));
 
-        return handleUnprocessableEntity(errors);
+        return handleUnprocessableEntity(errors, request);
     }
 
-    private ResponseEntity<Object> handleUnprocessableEntity(String errors) {
+    private ResponseEntity<Object> handleUnprocessableEntity(String errors, WebRequest request) {
         log.info("Received bad request. Details: {}", errors);
 
         final ApiErrorDto apiErrorV2 = ApiErrorDto.builder()
-                .errorDescription(UNPROCESSABLE_ENTITY.getReasonPhrase())
+                .errorDescription(UNPROCESSABLE_CONTENT.getReasonPhrase())
                 .errorDetails(errors)
-                .status(UNPROCESSABLE_ENTITY)
+                .status(UNPROCESSABLE_CONTENT)
                 .build();
 
-        return new ResponseEntity<>(apiErrorV2, HttpStatus.UNPROCESSABLE_ENTITY);
+        return createResponseEntity(apiErrorV2, request);
+    }
+
+    private boolean acceptsJsonResponse(String acceptHeader) {
+        if (StringUtils.isEmpty(acceptHeader)) {
+            // Receiver does not care and accepts everything
+            return true;
+        }
+        List<MediaType> mediaTypes = MediaType.parseMediaTypes(acceptHeader);
+        return mediaTypes.contains(MediaType.APPLICATION_JSON);
+    }
+
+    private ResponseEntity<Object> createResponseEntity(ApiErrorDto errorDto, WebRequest request) {
+        if (acceptsJsonResponse(request.getHeader("Accept"))) {
+            // Error as application/json
+            return new ResponseEntity<>(errorDto, errorDto.getStatus());
+        }
+        // Error as simple string
+        return ResponseEntity.status(errorDto.getStatus()).body(errorDto.getErrorDescription());
     }
 }

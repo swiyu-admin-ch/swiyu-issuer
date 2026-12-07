@@ -783,11 +783,20 @@ paths:
         "200":
           description: Credential Issuer Metadata
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -820,11 +829,20 @@ paths:
         "200":
           description: Credential Issuer Metadata
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -857,11 +875,20 @@ paths:
         "200":
           description: Credential Issuer Metadata
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -894,11 +921,20 @@ paths:
         "200":
           description: Credential Issuer Metadata
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -1045,11 +1081,20 @@ paths:
         "200":
           description: OK
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -1088,11 +1133,20 @@ paths:
         "200":
           description: OK
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -1131,11 +1185,20 @@ paths:
         "200":
           description: OK
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -1174,11 +1237,20 @@ paths:
         "200":
           description: OK
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -1217,11 +1289,20 @@ paths:
         "200":
           description: OK
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -1260,11 +1341,20 @@ paths:
         "200":
           description: OK
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -1303,11 +1393,20 @@ paths:
         "200":
           description: OK
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
