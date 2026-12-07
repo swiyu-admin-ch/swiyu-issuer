@@ -4,10 +4,7 @@ import ch.admin.bj.swiyu.issuer.PostgreSQLContainerInitializer;
 import ch.admin.bj.swiyu.issuer.common.config.KeyOnlySignatureConfiguration;
 import ch.admin.bj.swiyu.issuer.common.config.SdjwtProperties;
 import ch.admin.bj.swiyu.issuer.common.profile.SwissProfileVersions;
-import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialManagementRepository;
-import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialOfferRepository;
-import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialOfferStatusRepository;
-import ch.admin.bj.swiyu.issuer.domain.credentialoffer.StatusListRepository;
+import ch.admin.bj.swiyu.issuer.domain.credentialoffer.*;
 import ch.admin.bj.swiyu.issuer.domain.openid.metadata.IssuerMetadata;
 import ch.admin.bj.swiyu.issuer.dto.common.ConfigurationOverrideDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialoffer.CreateCredentialOfferRequestDto;
@@ -42,7 +39,6 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -388,4 +384,14 @@ class WellKnownControllerIT {
         assertFalse(credentialConfigsSupported.get("university_example_sd_jwt").has("credential_refresh_disabled"));
     }
 
+    @Test
+    void getIssuerMetadata_whenGone_thenGone() throws Exception {
+        var tenantId = testHelper.createBasicOfferJsonAndGetTenantID();
+        var mgmt = credentialManagementRepository.findByMetadataTenantId(UUID.fromString(tenantId.replace("/", "")));
+        mgmt.get().setCredentialManagementStatusJustForTestUsage(CredentialStatusManagementType.REVOKED);
+        assertDoesNotThrow(() -> mock.perform(get(
+                        "%s/.well-known/openid-credential-issuer".formatted(tenantId))
+                        .accept("application/jwt"))
+                .andExpect(status().isGone()));
+    }
 }

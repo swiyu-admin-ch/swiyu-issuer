@@ -139,13 +139,22 @@ public class WellKnownController {
             "/{tenantId}/.well-known/openid-credential-issuer",
             "/oid4vci/{tenantId}/.well-known/openid-credential-issuer",
             "/.well-known/openid-credential-issuer/{tenantId}",
-            "/.well-known/openid-credential-issuer/oid4vci/{tenantId}"})
+            "/.well-known/openid-credential-issuer/oid4vci/{tenantId}"},
+            produces = {"application/jwt", "application/json"})
     @Operation(summary = "Information about credentials which can be issued.",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Credential Issuer Metadata"),
                     @ApiResponse(
                             responseCode = "404",
                             description = "No credential offer exists for the given tenant id",
+                            content = @Content(
+                                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                                    schema = @Schema(implementation = ApiErrorDto.class)
+                            )
+                    ),
+                    @ApiResponse(
+                            responseCode = "410",
+                            description = "Credential metadata for given tenant id cannot be signed anymore",
                             content = @Content(
                                     mediaType = MediaType.APPLICATION_JSON_VALUE,
                                     schema = @Schema(implementation = ApiErrorDto.class)
@@ -193,7 +202,8 @@ public class WellKnownController {
             "/{tenantId}/.well-known/oauth-authorization-server",
             "/{tenantId}/.well-known/oauth-authorization-server/oid4vci",
             "/.well-known/oauth-authorization-server/{tenantId}",
-            "/.well-known/oauth-authorization-server/{tenantId}/oid4vci"})
+            "/.well-known/oauth-authorization-server/{tenantId}/oid4vci"},
+            produces = {"application/jwt", "application/json"})
     @Operation(
             summary = "Retrieve tenant-specific OAuth 2.0 Authorization Server Metadata",
             description = "Returns the Authorization Server configuration metadata for the given tenant in accordance with RFC 8414. " +
@@ -205,6 +215,14 @@ public class WellKnownController {
                     @ApiResponse(
                             responseCode = "404",
                             description = "No credential offer exists for the given tenant id",
+                            content = @Content(
+                                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                                    schema = @Schema(implementation = ApiErrorDto.class)
+                            )
+                    ),
+                    @ApiResponse(
+                            responseCode = "410",
+                            description = "Credential metadata for given tenant id cannot be signed anymore",
                             content = @Content(
                                     mediaType = MediaType.APPLICATION_JSON_VALUE,
                                     schema = @Schema(implementation = ApiErrorDto.class)
