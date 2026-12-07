@@ -1,6 +1,19 @@
 package ch.admin.bj.swiyu.issuer.infrastructure.web;
 
-import ch.admin.bj.swiyu.issuer.common.exception.*;
+import ch.admin.bj.swiyu.issuer.common.exception.BadRequestException;
+import ch.admin.bj.swiyu.issuer.common.exception.ConfigurationException;
+import ch.admin.bj.swiyu.issuer.common.exception.CreateStatusListException;
+import ch.admin.bj.swiyu.issuer.common.exception.CredentialException;
+import ch.admin.bj.swiyu.issuer.common.exception.DemonstratingProofOfPossessionError;
+import ch.admin.bj.swiyu.issuer.common.exception.DemonstratingProofOfPossessionException;
+import ch.admin.bj.swiyu.issuer.common.exception.InvalidTxCodeException;
+import ch.admin.bj.swiyu.issuer.common.exception.OAuthException;
+import ch.admin.bj.swiyu.issuer.common.exception.Oid4vcException;
+import ch.admin.bj.swiyu.issuer.common.exception.RenewalException;
+import ch.admin.bj.swiyu.issuer.common.exception.ResourceGoneException;
+import ch.admin.bj.swiyu.issuer.common.exception.ResourceNotFoundException;
+import ch.admin.bj.swiyu.issuer.common.exception.SignedMetadataUnsupportedException;
+import ch.admin.bj.swiyu.issuer.common.exception.UpdateStatusListException;
 import ch.admin.bj.swiyu.issuer.dto.exception.ApiErrorDto;
 import ch.admin.bj.swiyu.issuer.dto.exception.DpopErrorDto;
 import ch.admin.bj.swiyu.issuer.service.NonceService;
@@ -192,7 +205,7 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler
-    public ResponseEntity<ErrorResponse> handleSignedMetadataUnsupportedException(final SignedMetadataUnsupportedException ex, WebRequest request) {
+    public ResponseEntity<ErrorResponse> handleSignedMetadataUnsupportedException(final SignedMetadataUnsupportedException ex) {
         ErrorResponse err = new NotAcceptableStatusException(
                 "Only supports application/json for the used endpoint");
 
