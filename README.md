@@ -988,6 +988,9 @@ example the:
 These endpoints can be used if the custom header `SWIYU-API-Version=2` is set in the request. These endpoints are not
 yet pen-tested.
 
+The `tx_code_config` property and the `/management/api/credentials/v2/{credentialManagementId}` endpoint are also
+experimental; see [EXPERIMENTAL.md](./EXPERIMENTAL.md).
+
 #### Setup a local environment
 
 1. Navigate to ePortal
