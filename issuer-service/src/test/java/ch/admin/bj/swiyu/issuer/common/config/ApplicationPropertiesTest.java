@@ -32,4 +32,35 @@ class ApplicationPropertiesTest {
 
         assertThat(props.isRenewalFlowEnabled()).isFalse();
     }
+
+    @Test
+    void getExternalUrl_returnsUrlUnchanged_whenNoTrailingSlash() {
+        ApplicationProperties props = new ApplicationProperties();
+        props.setExternalUrl("https://example.org");
+
+        assertThat(props.getExternalUrl()).isEqualTo("https://example.org");
+    }
+
+    @Test
+    void getExternalUrl_removesTrailingSlash_whenSingleTrailingSlash() {
+        ApplicationProperties props = new ApplicationProperties();
+        props.setExternalUrl("https://example.org/");
+
+        assertThat(props.getExternalUrl()).isEqualTo("https://example.org");
+    }
+
+    @Test
+    void getExternalUrl_removesAllTrailingSlashes_whenMultipleTrailingSlashes() {
+        ApplicationProperties props = new ApplicationProperties();
+        props.setExternalUrl("https://example.org///");
+
+        assertThat(props.getExternalUrl()).isEqualTo("https://example.org");
+    }
+
+    @Test
+    void getExternalUrl_returnsNull_whenExternalUrlNotSet() {
+        ApplicationProperties props = new ApplicationProperties();
+
+        assertThat(props.getExternalUrl()).isNull();
+    }
 }
