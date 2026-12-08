@@ -281,7 +281,8 @@ class WellKnownControllerIT {
                 .andExpect(jsonPath("$.credential_request_encryption.jwks.keys[0].alg").value("ECDH-ES")));
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"application/jwt", "*/*"})
     void testGetIssuerSignedMetadataSubject_thenSuccess() throws Exception {
         var url = testHelper.createBasicOfferJsonAndGetTenantID();
         var issuerPublicKey = assertDoesNotThrow(() -> JWK.parseFromPEMEncodedObjects(sdjwtProperties.getPrivateKey()).toECKey().toECPublicKey());
@@ -320,8 +321,9 @@ class WellKnownControllerIT {
         assertTrue(sub.contains("http://localhost:8080"));
     }
 
-    @Test
-    void testGetIssuerMetadata_PreferSigned() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"application/json,application/jwt", "application/json;q=0.1,application/jwt", "*/*"})
+    void testGetIssuerMetadata_PreferSigned(String acceptHeader) throws Exception {
         var issuerPublicKey = assertDoesNotThrow(() -> JWK.parseFromPEMEncodedObjects(sdjwtProperties.getPrivateKey()).toECKey().toECPublicKey());
         var issuerSignatureVerifier = assertDoesNotThrow(() -> new ECDSAVerifier(issuerPublicKey));
 
@@ -329,7 +331,7 @@ class WellKnownControllerIT {
         var url = testHelper.createBasicOfferJsonAndGetTenantID();
         var issuerMetadataResponse = assertDoesNotThrow(() -> mock.perform(get(
                         "%s/.well-known/openid-credential-issuer".formatted(url))
-                        .accept("application/json,application/jwt"))
+                        .accept(acceptHeader))
                 .andExpect(status().isOk())
                 .andReturn());
 
@@ -339,7 +341,7 @@ class WellKnownControllerIT {
 
         var metadataResponse = assertDoesNotThrow(() -> mock.perform(get(
                         "%s/.well-known/openid-configuration".formatted(url))
-                        .accept("application/json,application/jwt"))
+                        .accept(acceptHeader))
                 .andExpect(status().isOk())
                 .andReturn());
 
@@ -384,14 +386,15 @@ class WellKnownControllerIT {
         assertFalse(credentialConfigsSupported.get("university_example_sd_jwt").has("credential_refresh_disabled"));
     }
 
-    @Test
-    void getIssuerMetadata_whenGone_thenGone() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"application/jwt", "*/*"})
+    void getIssuerMetadata_whenGone_thenGone(String acceptHeader) throws Exception {
         var tenantId = testHelper.createBasicOfferJsonAndGetTenantID();
         var mgmt = credentialManagementRepository.findByMetadataTenantId(UUID.fromString(tenantId.replace("/", "")));
         mgmt.get().setCredentialManagementStatusJustForTestUsage(CredentialStatusManagementType.REVOKED);
         assertDoesNotThrow(() -> mock.perform(get(
                         "%s/.well-known/openid-credential-issuer".formatted(tenantId))
-                        .accept("application/jwt"))
+                        .accept(acceptHeader))
                 .andExpect(status().isGone()));
     }
 }

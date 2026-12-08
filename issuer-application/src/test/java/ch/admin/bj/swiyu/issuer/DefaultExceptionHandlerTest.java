@@ -77,7 +77,7 @@ class DefaultExceptionHandlerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json"})
+    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json", "*/*"})
     void handleResourceNotFoundException_shouldReturnNotFound(String acceptHeader) {
         var errorMessage = "Resource not found";
         var exception = new ResourceNotFoundException("Resource not found");
@@ -86,7 +86,7 @@ class DefaultExceptionHandlerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json"})
+    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json", "*/*"})
     void handleResourceGoneException_shouldReturnGone(String acceptHeader) {
         var errorMessage = "Resource is gone";
         var exception = new ResourceGoneException(errorMessage);
@@ -95,7 +95,7 @@ class DefaultExceptionHandlerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json"})
+    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json", "*/*"})
     void handleBadRequestException_shouldReturnBadRequest(String acceptHeader) {
         var errorMessage = "Bad Request error message";
         var exception = new BadRequestException(errorMessage);
@@ -149,7 +149,7 @@ class DefaultExceptionHandlerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json"})
+    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json", "*/*"})
     void handleConfigurationException_shouldReturnInternalServerError(String acceptHeader, CapturedOutput output) {
         var errorMessage = "Configuration error message";
         var exception = new ConfigurationException(errorMessage);
@@ -162,7 +162,7 @@ class DefaultExceptionHandlerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json"})
+    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json", "*/*"})
     void handleDefaultException_shouldReturnInternalServerError(String acceptHeader) {
         var errorMessage = "Default error message";
         var exception = new Exception(errorMessage);
@@ -173,7 +173,7 @@ class DefaultExceptionHandlerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json"})
+    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json", "*/*"})
     void handleCredentialException_shouldReturnBadRequest(String acceptHeader) {
         final String errorMessage = "Credential error message";
         final CredentialException exception = new CredentialException(errorMessage);
@@ -196,14 +196,14 @@ class DefaultExceptionHandlerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json"})
+    @ValueSource(strings = {"application/json", "application/jwt", "application/jwt, application/json", "*/*"})
     void handleConstraintViolationException_shouldReturnUnprocessableEntity(String acceptHeader) {
         final ConstraintViolationException exception = new ConstraintViolationException("invalid field value", Set.of());
         final ResponseEntity<Object> response = handler.handleConstraintViolationException(exception, mockWebRequest(acceptHeader));
 
         assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, response.getStatusCode());
 
-        if (acceptHeader.contains("json")) {
+        if (acceptHeader.contains("json") || acceptHeader.contains("/*")) {
             assertNotNull(response.getBody());
             assertThat(response.getBody()).isInstanceOf(ApiErrorDto.class);
 
@@ -223,7 +223,7 @@ class DefaultExceptionHandlerTest {
 
     private void validateErrorResponse(String acceptHeader, ResponseEntity<Object> response, HttpStatus status, String errorMessage) {
         assertEquals(status, response.getStatusCode());
-        if (acceptHeader.contains("json")) {
+        if (acceptHeader.contains("json") || acceptHeader.contains("/*")) {
             var body = (ApiErrorDto) response.getBody();
             assertNotNull(body);
             assertEquals(errorMessage, body.getErrorDetails());
