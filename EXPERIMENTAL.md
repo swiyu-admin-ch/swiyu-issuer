@@ -1,13 +1,14 @@
 # EXPERIMENTAL FEATURES
 
-These variables are part of experimental features - use at own risk.
-Not setting these variables will keep the feature deactivated.
+The following features are experimental and should be used at your own risk.
 
-When creating a credential offer (In OpenAPI CreateCredentialOfferRequest) following properties are experimental. The
-features behind these are NOT production ready.
+When creating a credential offer, the following property in OpenAPI `CreateCredentialOfferRequest` is experimental and
+not production ready.
 
-* tx_code_config
+* `tx_code_config`
 
-New Management Endpoint is still being tested in End2End tests and may have unexpected behaviour.
+Not setting `tx_code_config` keeps transaction-code functionality deactivated.
 
-* /v2/{credentialManagementId}
+The new management endpoint is still being tested in end-to-end tests and may have unexpected behaviour.
+
+* /management/api/credentials/v2/{credentialManagementId}

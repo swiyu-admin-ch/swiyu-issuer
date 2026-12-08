@@ -5,41 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [NEXT]
+## [5.2.0] - 2026-12-08
 
 ### Added
 
-- Ed25519 is now supported for Key Attestations in addition to EC-Keys (#1655)
+- Add an experimental v2 management endpoint to update deferred credential data and validity dates (#1540).
+- Support Ed25519 for Key Attestations alongside EC keys (#1655).
 
 ### Changed
 
-- Bump `generic-java-lib` to 3.5.0 for Ed25519 DID resolution support and a fix for dropped null values in SD-JWT
-  array element disclosures
-
-- Update Trust Protocol API, fixing issues with pagination `(#1604)`
+- Upgrade `generic-java-lib` to 3.5.0 for Ed25519 DID resolution support (#1604).
+- Use the Trust Protocol 2.0 endpoint and address pagination issues (#1604).
+- Remove error callbacks triggered only by invalid Holder Key Binding (#1394).
 
 ### Fixed
 
-- Deferred credential requests now expire an offer whose expiration timestamp has passed before validating it for
-  issuance. Expired deferred offers are therefore rejected immediately instead of being left for the expiration
-  scheduler. (#1591)
-- Expired pre-authorized codes now persist the offer's expired state before the token request is rejected, so the
-  offer is cleaned up immediately instead of being left for the expiration scheduler. (#1591)
+- Expire deferred offers before issuance validation and persist expired state before rejecting an expired pre-authorized
+  code (#1591).
 - Status updates now persist and flush the local status list before synchronizing it
-  with the status registry. A database error therefore aborts the operation before the registry is touched, and a
-  registry error rolls the local changes back. The success callback is only emitted after the transaction commits this
-  prevents inconsistent local and remote states. (EIDOMNI-830)
-- Errors from the status registry (status list create/update/fetch and health checks) are now logged with HTTP status
-  and response body. Failed status list updates now correctly distinguish 401/403 as configuration errors. `(#1349)`
-- Unmaintained VC relationships no longer attempt to use potentially deleted keys from HSM to sign issuer metadata.
-  Instead, a 410 GONE message will be displayed to inform the wallet that with that tenant id no new signed metadata can
-  be fetched. `(#1651)`
-- When creating a VC with an array, null values can now be used eg. `"disclosed_array"=["A", null, "B]"` `(#1396)
-
-### Removed
-
-- Removed Error Callbacks. These were only triggered in the case that the Holder Key Binding was invalid. `(#1394)`
-  These callbacks could be abused by malicious attackers to create a flood of messages to the Business Issuer. `(#1394)`
+  with the status registry, rolling back local changes if registry synchronization fails (#830).
+- Log status-registry errors with their HTTP status and response body, and treat 401/403 update failures as
+  configuration errors (#1349).
+- Return 410 GONE for unmaintained VC relationships instead of using potentially deleted HSM keys for signed metadata
+  (#1651).
+- Preserve null values in selectively disclosable arrays (#1396).
+- Honor `Accept` headers, including wildcards, for error responses and signed metadata (#1658).
+- Wait for PostgreSQL to become healthy before starting the issuer in the sample Compose setup.
 
 # [5.1.2] - 2026-12-02
 
