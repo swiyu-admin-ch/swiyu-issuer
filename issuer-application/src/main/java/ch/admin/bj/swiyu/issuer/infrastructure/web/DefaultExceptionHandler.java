@@ -21,7 +21,6 @@ import jakarta.validation.ConstraintViolationException;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.*;
@@ -243,17 +242,9 @@ public class DefaultExceptionHandler extends ResponseEntityExceptionHandler {
         return createResponseEntity(apiErrorV2, request);
     }
 
-    private boolean acceptsJsonResponse(String acceptHeader) {
-        if (StringUtils.isEmpty(acceptHeader)) {
-            // Receiver does not care and accepts everything
-            return true;
-        }
-        List<MediaType> mediaTypes = MediaType.parseMediaTypes(acceptHeader);
-        return mediaTypes.contains(MediaType.APPLICATION_JSON);
-    }
 
     private ResponseEntity<Object> createResponseEntity(ApiErrorDto errorDto, WebRequest request) {
-        if (acceptsJsonResponse(request.getHeader("Accept"))) {
+        if (MediaTypeUtil.acceptsJsonResponse(request.getHeader("Accept"))) {
             // Error as application/json
             return new ResponseEntity<>(errorDto, errorDto.getStatus());
         }
