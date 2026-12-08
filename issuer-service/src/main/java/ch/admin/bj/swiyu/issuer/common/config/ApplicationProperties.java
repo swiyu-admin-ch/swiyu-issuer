@@ -191,6 +191,6 @@ public class ApplicationProperties {
     }
 
     public boolean isRenewalFlowEnabled() {
-        return this.isDpopEnforce() && this.getBusinessIssuerRenewalApiEndpoint() != null;
+        return this.isDpopEnforce() && StringUtils.isNotBlank(this.getBusinessIssuerRenewalApiEndpoint());
     }
 }
