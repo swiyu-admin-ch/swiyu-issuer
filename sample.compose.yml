@@ -13,7 +13,7 @@ services:
       timeout: 5s
       retries: 5
     volumes:
-      - db_data:/var/lib/postgresql/data
+      - db_data:/var/lib/postgresql
 
   swiyu-issuer-service:
     image: ghcr.io/swiyu-admin-ch/swiyu-issuer:5.2.0
