@@ -18,6 +18,8 @@ repository.[GitHub repository](https://github.com/swiyu-admin-ch/swiyu-issuer).
 
 # Deployment instructions
 
+The goal of this section is not only to successfully start your first issuer with Docker, but also to issue your first verifiable credential. To achieve this, the following prerequisites are required:
+
 > [!IMPORTANT]
 > Please make sure that you did the following steps before starting the deployment:
 >
@@ -36,41 +38,55 @@ A sample compose file for an entire setup of both components and a database can 
 `sample.compose.yml`](https://github.com/swiyu-admin-ch/swiyu-issuer/blob/main/sample.compose.yml) file. You will need
 to configure a list of environment variables in the `.env` file.
 
-| Name                                            | Description                                                                                                                                                                                                                                                                                     | Example                                                                                                                                                            
-|-------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------
-| `EXTERNAL_URL`                                  | An URL which is used to build the correct deeplink (You must provide the /oid4vci and .well-known endpoints at this) -> must use https-protocol and it must be reachable for the wallet otherwise the wallet will refuse tp connect.                                                            |                                                                                                                                                                    |
-| `SPRING_APPLICATION_NAME`                       | Name of your application                                                                                                                                                                                                                                                                        |
-| `ISSUER_ID`                                     | The DID you created in the [onboarding process](https://swiyu-admin-ch.github.io/cookbooks/onboarding-base-and-trust-registry/#3-create-your-first-did)                                                                                                         | did:webvh:QmejrSkusQgeM6FfA23L6NPoLy3N8aaiV6X5Ysvb47WSj8:identifier-reg.trust-infra.swiyu.admin.ch:api:v1:did:ff8eb859-6996-4e51-a976-be1ca584c124               |
-| `DID_STATUS_LIST_VERIFICATION_METHOD`           | The Verification Method, which can be taken from the DID log response. The Verification Method must match the selected SIGNING_KEY! [onboarding process](https://swiyu-admin-ch.github.io/cookbooks/onboarding-base-and-trust-registry/#32-generate-the-did-log) | did:webvh:QmejrSkusQgeM6FfA23L6NPoLy3N8aaiV6X5Ysvb47WSj8:identifier-reg.trust-infra.swiyu.admin.ch:api:v1:did:ff8eb859-6996-4e51-a976-be1ca584c124#assert-key-01 |
-| `STATUS_LIST_KEY`                               | EC Private key can be taken from [onboarding process](https://swiyu-admin-ch.github.io/cookbooks/onboarding-base-and-trust-registry/#3-create-your-first-did) you can use any generated key but it must match the `DID_STATUS_LIST_VERIFICATION_METHOD`         |
-| `SWIYU_PARTNER_ID`                              | The business partner id you created in the [swiyu Service Portal](https://portal.trust-infra.swiyu-int.admin.ch/)                                                                                                | d33fab52-1657-4240-9189-97c33b949739                                                                                                                               | |`SWIYU_STATUS_REGISTRY_CUSTOMER_KEY`| Customer key from [Status Registry API](https://swiyu-admin-ch.github.io/cookbooks/onboarding-base-and-trust-registry/#23-save-your-tokens)           |                                                                                                                                                                                                                                                                                                 |
-| `SWIYU_STATUS_REGISTRY_CUSTOMER_SECRET`         | Customer Secret from [Status Registry API](https://swiyu-admin-ch.github.io/cookbooks/onboarding-base-and-trust-registry/#23-save-your-tokens)                                                                                                                             |
-| `SWIYU_STATUS_REGISTRY_ACCESS_TOKEN`            | Access token from [Status Registry API](https://swiyu-admin-ch.github.io/cookbooks/onboarding-base-and-trust-registry/#23-save-your-tokens)                                                                                                                          |
-| `SWIYU_STATUS_REGISTRY_BOOTSTRAP_REFRESH_TOKEN` | Refresh token from [Status Registry API](https://swiyu-admin-ch.github.io/cookbooks/onboarding-base-and-trust-registry/#23-save-your-tokens)                                                                                                                        |
-| `SWIYU_STATUS_REGISTRY_TOKEN_URL`               | OAuth Refresh Token URL (if you want to create a new token without UI interaction) | https://keymanager-prd.api.admin.ch/keycloak/realms/APIGW/protocol/openid-connect |
-|`SWIYU_STATUS_REGISTRPY_API_URL`                | Status Registry Base URL (Prod)  https://status-reg-api.trust-infra.swiyu.admin.ch  |
-| `DID_SDJWT_VERIFICATION_METHOD`                | Verification method, which can be taken from the did log response. The Verification Method must match the selected SIGNING_KEY! | did:webvh:QmejrSkusQgeM6FfA23L6NPoLy3N8aaiV6X5Ysvb47WSj8:identifier-reg.trust-infra.swiyu.admin.ch:api:v1:did:ff8eb859-6996-4e51-a976-be1ca584c124#assert-key-02 |
-| `SDJWT_KEY`                                     | EC Private key can be taken from [onboarding process](https://swiyu-admin-ch.github.io/cookbooks/onboarding-base-and-trust-registry/#32-generate-the-did-log) you can use any generated key but it must match the `DID_SDJWT_VERIFICATION_METHOD` | |
+| Name                                            | Description                                                                                                                                                                                                                                                                                              | Example                                                                                                                                                            |
+|-------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `EXTERNAL_URL`                                  | An URL which is used to build the correct deeplink (You must provide the /oid4vci and .well-known endpoints at this) -> must use https-protocol and it must be reachable for the wallet otherwise the wallet will refuse to connect.                                                                     | `https://yourorganisation.com/yourissuer/...`                                                                                                                      |
+| `SPRING_APPLICATION_NAME`                       | Name of your application                                                                                                                                                                                                                                                                                 | `My personal test issuer`                                                                                                                                          |
+| `ISSUER_ID`                                     | The DID you created in the [onboarding process](https://swiyu-admin-ch.github.io/cookbooks/onboarding-base-and-trust-registry/#3-create-your-first-did) the same value can be found and copied from the swiyu Service Portal > DID details > DID information `Identifier (DID)`                          | `did:webvh:QmejrSkusQgeM6FfA23L6NPoLy3N8aaiV6X5Ysvb47WSj8:identifier-reg.trust-infra.swiyu.admin.ch:api:v1:did:ff8eb859-6996-4e51-a976-be1ca584c124`               |
+| `DID_STATUS_LIST_VERIFICATION_METHOD`           | The Verification Method, which can be taken from the [DID log response](https://swiyu-admin-ch.github.io/cookbooks/onboarding-base-and-trust-registry/#3-create-your-first-did). The Verification Method must match the selected SIGNING_KEY! [onboarding process](https://swiyu-admin-ch.github.io/cookbooks/onboarding-base-and-trust-registry/#32-generate-the-did-log)                                         | `did:webvh:QmejrSkusQgeM6FfA23L6NPoLy3N8aaiV6X5Ysvb47WSj8:identifier-reg.trust-infra.swiyu.admin.ch:api:v1:did:ff8eb859-6996-4e51-a976-be1ca584c124#assert-key-01` |
+| `STATUS_LIST_KEY`                               | EC Private key can be taken from the generated keys (pem-files) from didtoolbox [Generate the DID Log](https://swiyu-admin-ch.github.io/cookbooks/onboarding-base-and-trust-registry/#32-generate-the-did-log) you can use any generated key but it must match the `DID_STATUS_LIST_VERIFICATION_METHOD` | -----BEGIN EC PRIVATE KEY-----<br><for example private key from '.didtoolbox/assert-key-01'><br>-----END EC PRIVATE KEY-----<br>                                               |
+| `SWIYU_PARTNER_ID`                              | The business partner id you created in the [swiyu Service Portal](https://portal.trust-infra.swiyu-int.admin.ch/) the same value can be found and copied from the swiyu Service Portal > DID details > Linked profile `Business partner ID`                                                              | `d33fab52-1657-4240-9189-97c33b949739`                                                                                                                             | 
+| `SWIYU_STATUS_REGISTRY_CUSTOMER_KEY`| Customer key from [Status Registry API](https://swiyu-admin-ch.github.io/cookbooks/onboarding-base-and-trust-registry/#23-save-your-tokens)           |                                                                                                                                                                                                                                                                                                 |
+| `SWIYU_STATUS_REGISTRY_CUSTOMER_KEY`            | Status registry customer Key from [Status Registry API](https://swiyu-admin-ch.github.io/cookbooks/onboarding-base-and-trust-registry/#23-save-your-tokens)                                                                                                                                              |                                                                                                                                                                    |
+| `SWIYU_STATUS_REGISTRY_CUSTOMER_SECRET`         | Status registry customer Secret from [Status Registry API](https://swiyu-admin-ch.github.io/cookbooks/onboarding-base-and-trust-registry/#23-save-your-tokens)                                                                                                                                           |                                                                                                                                                                    |
+| `SWIYU_STATUS_REGISTRY_ACCESS_TOKEN`            | Status registry access token from [Status Registry API](https://swiyu-admin-ch.github.io/cookbooks/onboarding-base-and-trust-registry/#23-save-your-tokens)                                                                                                                                              |                                                                                                                                                                    |
+| `SWIYU_STATUS_REGISTRY_BOOTSTRAP_REFRESH_TOKEN` | Status registry refresh token from [Status Registry API](https://swiyu-admin-ch.github.io/cookbooks/onboarding-base-and-trust-registry/#23-save-your-tokens)                                                                                                                                             |                                                                                                                                                                    |
+| `SWIYU_STATUS_REGISTRY_TOKEN_URL`               | URL to refresh access token for status registry access (if you want to create a new token without UI interaction)                                                                                                                                                                                        | https://keymanager-prd.api.admin.ch/keycloak/realms/APIGW/protocol/openid-connect (for Sandbox and PROD)                                                           |
+| `SWIYU_STATUS_REGISTRPY_API_URL`                | Status Registry Base URL                                                                                                                                                                                                              | https://status-reg-api.trust-infra.swiyu.admin.ch (for Sandbox)                                                                                                                                                                   |
+| `SWIYU_TRUST_REGISTRY_API_URL`                  | Optional Trust Registry sidechannel API URL to fetch Identity Trust Statements (idTS) and Protected Issuance Authorization Trust Statements (piaTS). If not set, trust statement caching is disabled.                                                                                                                                                                                                                                                                                               |                                                                                                                                                                    |
+| `DID_SDJWT_VERIFICATION_METHOD`                 | Verification method, which can be taken from the [DID log response](https://swiyu-admin-ch.github.io/cookbooks/onboarding-base-and-trust-registry/#3-create-your-first-did). The Verification Method must match the selected SIGNING_KEY!                                                                                                                                                                          | did:webvh:QmejrSkusQgeM6FfA23L6NPoLy3N8aaiV6X5Ysvb47WSj8:identifier-reg.trust-infra.swiyu.admin.ch:api:v1:did:ff8eb859-6996-4e51-a976-be1ca584c124#assert-key-02   |
+| `SDJWT_KEY`                                     | EC Private key can be taken from the generated keys (pem-files) from didtoolbox [Generate the DID Log](https://swiyu-admin-ch.github.io/cookbooks/onboarding-base-and-trust-registry/#32-generate-the-did-log) you can use any generated key but it must match the `DID_SDJWT_VERIFICATION_METHOD`                                                        | -----BEGIN EC PRIVATE KEY-----<br><for example private key from '.didtoolbox/assert-key-01'><br>-----END EC PRIVATE KEY-----<br>                                                                                                                                                                   |
 
-Please note that the default configuration of the issuer service is geared towards easily gaining experience with the
-verification process and is NOT intended for production use.
-verification process, not intended for production use. For additional information on how to securely deploy the
-swiyu-issuer check out
-the [Deployment considerations](https://github.com/swiyu-admin-ch/swiyu-issuer/blob/main/README.md#deployment-considerations)
-in the readme.
+## Get started
 
-The provided images can be used with ARM based processors, but they are not optimized.
+> [!IMPORTANT]
+> Please note that the default configuration of the issuer service is geared towards easily gaining experience with the
+> verification process and is NOT intended for production use.For additional information on how to securely deploy the
+> swiyu-issuer check out the [Deployment considerations](https://github.com/swiyu-admin-ch/swiyu-issuer/blob/main/README.md#deployment-considerations).
 
-The latest image is available here:
+Preconditions:
 
-- [swiyu-issuer](https://github.com/swiyu-admin-ch/swiyu-issuer/releases)
+- The environment variables are set as described in the section above.
+- The metadata is provided in the `sample.compose.yml` file. It can be edited by changing `configs -> issuer_metadata -> content`. The named config issuer_metadata is defined with inline JSON content and is then mounted as /issuer_metadata.json inside the container.
+
+Please note that the `sample.compose.yml` is intended to be used for testing with the [swiyu Sandbox Wallet](https://github.com/swiyu-admin-ch/eidch-android-wallet#swiyu-sandbox-wallet) app.
+
+To run it, use for example Docker Compose:
+
+```bash
+docker compose -f sample.compose.yml up
+```
+
+A swiyu Sandbox Wallet for testing can be found here: <https://github.com/swiyu-admin-ch/eidch-android-wallet#swiyu-sandbox-wallet>
+
+The provided images can be used with ARM based processors, but they are not optimized for ARM. To run it add `--platform linux/amd64` to the `docker compose` command. For optimized images for ARM based processors, please refer to the [Development instructions](#development-instructions) section below.
 
 Once the service is deployed you can create your first verifiable credential (vc).
 
 ## Creating a verifiable credential
 
 > [!TIP]
-> For a detailed understanding of the issuance process please consult the [Issuance Process](issuance.md) or
+> For a detailed understanding of the issuance process please consult the [Issuance Process](https://github.com/swiyu-admin-ch/swiyu-issuer/blob/main/docs/issuance.md) or
 > the [documentation](https://github.com/swiyu-admin-ch/swiyu-issuer/blob/main/docs/Architecture_generic_issuer.pdf).
 
 Below you find an example for with the interactions needed with the issuer to issue a verifiable credential. The
@@ -120,7 +136,7 @@ With the response:
 > It's recommended to store the value of `"statusRegistryUrl"` response field, as it is needed in later steps and will
 > be referenced as `$STATUS_REGISTRY_URL`.
 
-More details about the status list creation can be found [here](issuance.md#create-status-list-entry).
+More details about the status list creation can be found [here](https://github.com/swiyu-admin-ch/swiyu-issuer/blob/main/docs/issuance.md#create-status-list-entry).
 
 ### 2. Create an initial vc offer
 
@@ -131,12 +147,12 @@ curl -X 'POST' \
   -H 'Content-Type: application/json' \
   -d '{
   "metadata_credential_supported_id": [
-    "university_example_sd_jwt"
+    "my-test-vc"
   ],
   "credential_subject_data": {
-    "type": "Bachelor of Science",
-    "name":"Data Science",
-    "average_grade":"5.33"
+    "family_name": "Test",
+    "given_name":"Test",
+    "birth_date":"2026-01-01"
   },
   "offer_validity_seconds": 86400,
   "credential_valid_until": "2030-01-01T19:23:24Z",
