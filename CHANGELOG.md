@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Update the PostgreSQL image in `sample.compose.yml` to `postgres:19-alpine` (latest stable) (#1653)
+
 ### Fixed
 
 ## [5.2.0] - 2026-12-08
