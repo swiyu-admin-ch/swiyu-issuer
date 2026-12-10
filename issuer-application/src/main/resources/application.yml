@@ -1,4 +1,12 @@
 spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jws-algorithms:
+            - ES256
+            - ES512
+            - Ed25519
   jackson:
     # Jackson 3 (default in Spring Boot 4) requires explicit config to use no-args constructor + setters.
     # USE_PROPERTIES_BASED matches Jackson 2 default behavior, needed for Lombok @Data + @Builder DTOs.
@@ -77,6 +85,7 @@ management:
         application.min-deferred-offer-interval-seconds,
         application.trusted-attestation-providers,
         application.enable-jwt-authentication,
+        application.dpop-resource-server-enabled,
         application.authentication-jwks,
         application.status-list.hsm.host,
         application.status-list.hsm.port,
@@ -261,6 +270,17 @@ application:
     - "identifier-reg.trust-infra.swiyu.admin.ch"
   signed-metadata-enabled: ${ENABLE_SIGNED_METADATA:true}
   automatic-status-list-synchronization-disabled: ${DISABLE_STATUS_LIST_SYNCHRONIZATION:false}
+  security:
+    management:
+      # Enforcing usage of OAuth server. If set to true, the OAuth Server still must be configured using
+      # SPRING_SECURITY_OAUTH2_RESOURCESERVER_... environment variables
+      # TODO (BREAKING for issuers who did not configure OAuth) EIDOMNI-1679 - set default to true
+      oauth-resource-server-enabled: ${OAUTH_RESOURCE_SERVER_ENABLED:false}
+      # Allow DPoP-bound access tokens (RFC 9449) on the management API in addition to Bearer tokens.
+      # Requires the authorization server to issue DPoP-bound tokens (cnf.jkt claim, or cnf.jkt in the
+      # introspection response for opaque tokens). Defaults to false (Bearer only).
+      # TODO (BREAKING for issuers who did not configure DPoP) EIDOMNI-1679 - set default to true
+      dpop-resource-server-enabled: ${DPOP_RESOURCE_SERVER_ENABLED:false}
 
 
 logging:

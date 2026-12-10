@@ -1,5 +1,8 @@
 package ch.admin.bj.swiyu.issuer.infrastructure.security;
 
+import ch.admin.bj.swiyu.issuer.common.config.ApplicationProperties;
+import ch.admin.bj.swiyu.issuer.common.config.ManagementEndpointSecurityProperties;
+import ch.admin.bj.swiyu.issuer.common.exception.ConfigurationException;
 import io.micrometer.common.util.StringUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties;
@@ -19,6 +22,21 @@ import org.springframework.security.web.SecurityFilterChain;
 @RequiredArgsConstructor
 public class WebSecurityConfig {
     private final OAuth2ResourceServerProperties oAuth2ResourceServerProperties;
+    private final ManagementEndpointSecurityProperties managementEndpointSecurityProperties;
+
+    private static HttpSecurity allowAccessTo(HttpSecurity http, String... paths) throws Exception {
+        return http
+                // Apply security settings to API endpoints, Swagger UI, API documentation and actuator endpoints
+                .securityMatchers(matchers -> matchers.requestMatchers(paths))
+                // Disable CSRF protection since this is a stateless API (no browser sessions)
+                .csrf(AbstractHttpConfigurer::disable)
+                // Define authorization rules for different endpoints
+                .authorizeHttpRequests(authorize -> authorize
+                        // Allow public access to all endpoints as auth is handled via filter
+                        .anyRequest().permitAll()
+                );
+
+    }
 
     @Bean
     @Order(99)
@@ -26,37 +44,35 @@ public class WebSecurityConfig {
         return allowAccessTo(http, "/oid4vci/**", "/swagger-ui/**", "/v3/api-docs/**", "/actuator/**").build();
     }
 
-    private static HttpSecurity allowAccessTo(HttpSecurity http, String... paths) throws Exception {
-        return http
-            // Apply security settings to API endpoints, Swagger UI, API documentation and actuator endpoints
-            .securityMatchers(matchers -> matchers.requestMatchers(paths))
-            // Disable CSRF protection since this is a stateless API (no browser sessions)
-            .csrf(AbstractHttpConfigurer::disable)
-            // Define authorization rules for different endpoints
-            .authorizeHttpRequests(authorize -> authorize
-                    // Allow public access to all endpoints as auth is handled via filter
-                    .anyRequest().permitAll()
-            );
-
-    }
-
     @Bean
     @Order(100)
     public SecurityFilterChain managmentSecurityFilterChain(HttpSecurity http) throws Exception {
-        if (!hasAnyOAuthProperty()){
+        if (!hasAnyOAuthProperty()) {
             return allowAccessTo(http, "/management/**").build();
         }
         http.securityMatchers(matchers -> matchers.requestMatchers("/management/**"))
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(authorize -> authorize
                         .anyRequest().authenticated());
-        if (hasOAuthJwtProperty()) {
-            http.oauth2ResourceServer(oauth2 ->
-                    oauth2.jwt(Customizer.withDefaults()));
-        } else if (hasOAuthOpaqueTokenProperty()) {
-            http.oauth2ResourceServer(oauth2 ->
-                    oauth2.opaqueToken(Customizer.withDefaults())
-            );
+
+        if (managementEndpointSecurityProperties.isOauthResourceServerEnabled()) {
+            if (hasOAuthJwtProperty()) {
+                http.oauth2ResourceServer(oauth2 -> {
+                    oauth2.jwt(Customizer.withDefaults());
+                    if (managementEndpointSecurityProperties.isDpopResourceServerEnabled()) {
+                        oauth2.dPoP(Customizer.withDefaults());
+                    }
+                });
+            } else if (hasOAuthOpaqueTokenProperty()) {
+                http.oauth2ResourceServer(oauth2 -> {
+                    oauth2.opaqueToken(Customizer.withDefaults());
+                    if (managementEndpointSecurityProperties.isDpopResourceServerEnabled()) {
+                        oauth2.dPoP(Customizer.withDefaults());
+                    }
+                });
+            } else {
+                throw new ConfigurationException("Missing OAuth configuration");
+            }
         }
         return http.build();
     }
