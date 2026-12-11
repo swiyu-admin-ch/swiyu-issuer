@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [5.2.0] - 2026-12-08
 
+### Fixed
+- Securosys Primus HSM Ed25519 keys (non-`EdECPrivateKey` implementations) are no longer rejected as "Unsupported key type" by upgrade to generic-java-lib 3.5.2
+
+
+## [5.2.0] - 2026-12-08
+
 ### Added
 
 - Add an experimental v2 management endpoint to update deferred credential data and validity dates (#1540).
