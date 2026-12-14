@@ -12,9 +12,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
-import java.util.UUID;
-
 /**
  * Service responsible for managing credential state transitions and publishing state change events.
  *
@@ -60,17 +57,19 @@ public class CredentialStateService {
     /**
      * Handle status changes for post-issuance process.
      * In post-issuance, the CredentialManagement status is leading.
+     *
+     * <p>The returned DTO lists the status lists whose content was changed by the transition. They are only changed in
+     * the database; the caller has to publish them to the status registry after the transaction has been
+     * committed.</p>
      */
     public UpdateStatusResponseDto handleStatusChange(
             CredentialManagement mgmt,
             CredentialStateMachineConfig.CredentialManagementEvent managementEvent,
             CredentialStateMachineConfig.CredentialOfferEvent offerEvent) {
 
-        // Update states using state service. If event is null, state machine will not perform a transition, but we
-        // can still get the current status to determine if we need to update status lists.        var managementResult = credentialStateMachine.sendEventAndUpdateStatus(mgmt, managementEvent);
-        credentialStateMachine.sendEventAndUpdateStatus(mgmt, managementEvent);
+        // Update states using state service. If event is null, state machine will not perform a transition.
+        var managementResult = credentialStateMachine.sendEventAndUpdateStatus(mgmt, managementEvent);
         mgmt.getCredentialOffers().forEach(o -> credentialStateMachine.sendEventAndUpdateStatus(o, offerEvent));
-        List<UUID> statusLists = null;
-        return CredentialManagementMapper.toUpdateStatusResponseDto(mgmt, statusLists);
+        return CredentialManagementMapper.toUpdateStatusResponseDto(mgmt, managementResult.changedStatusListIds());
     }
 }

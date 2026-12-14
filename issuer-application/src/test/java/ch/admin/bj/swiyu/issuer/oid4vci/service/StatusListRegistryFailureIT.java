@@ -12,7 +12,10 @@ import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialOfferStatusRepo
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialStatusManagementType;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.StatusList;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.StatusListRepository;
+import ch.admin.bj.swiyu.issuer.domain.credentialoffer.TokenStatusListBit;
+import ch.admin.bj.swiyu.issuer.dto.callback.CallbackErrorEventTypeDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialofferstatus.UpdateCredentialStatusRequestTypeDto;
+import ch.admin.bj.swiyu.issuer.service.statuslist.StatusListPublicationStateService;
 import ch.admin.bj.swiyu.statuslist.TokenStatusList;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,6 +51,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -55,7 +59,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * external status registry.
  *
  * <ul>
- *   <li>A registry failure must roll the local status change back and must not emit a success callback.</li>
+ *   <li>A registry failure must not undo the committed status change: the response is 202 with
+ *       {@code publication_pending}, the status list stays pending and an error callback is emitted in addition to the
+ *       status change callback.</li>
  *   <li>A database write failure must abort the operation before the registry is updated, and must not emit a
  *       success callback.</li>
  * </ul>
@@ -85,6 +91,9 @@ class StatusListRegistryFailureIT {
     @Autowired
     private CallbackEventRepository callbackEventRepository;
 
+    @Autowired
+    private StatusListPublicationStateService publicationStateService;
+
     @MockitoBean
     private StatusB2BV2Api statusB2BV2Api;
 
@@ -111,15 +120,24 @@ class StatusListRegistryFailureIT {
     }
 
     @Test
-    void givenRegistryUpdateFails_whenRevoking_thenLocalStatusIsRolledBackAndNoSuccessCallbackIsEmitted() throws Exception {
+    void givenRegistryUpdateFails_whenRevoking_thenStatusChangeIsCommittedAndPublicationIsPending() throws Exception {
         doThrow(new RuntimeException("registry unavailable"))
                 .when(statusB2BV2Api).updateStatusListEntry(any(), any(), any());
 
         updateStatus(mock, issuedManagement.getId().toString(), UpdateCredentialStatusRequestTypeDto.REVOKED)
-                .andExpect(status().is4xxClientError());
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.publication_pending").value(true));
 
-        assertLocalStatusIsStillIssued();
-        assertNoSuccessCallbackWasEmitted();
+        var reloadedManagement = credentialManagementRepository.findById(issuedManagement.getId()).orElseThrow();
+        assertThat(reloadedManagement.getCredentialManagementStatus())
+                .isEqualTo(CredentialStatusManagementType.REVOKED);
+        assertThat(loadToken().getStatus(0)).isEqualTo(TokenStatusListBit.REVOKE.getValue());
+        assertThat(publicationStateService.isPublicationPending(testStatusList.getId())).isTrue();
+
+        var events = awaitCallbackEvents(2);
+        assertThat(events).anyMatch(e -> e.getType() == CallbackEventType.VC_STATUS_CHANGED);
+        assertThat(events).anyMatch(e -> e.getType() == CallbackEventType.ERROR
+                && e.getEvent().equals(CallbackErrorEventTypeDto.STATUS_LIST_UPDATE_FAILED.name()));
     }
 
     @Test
@@ -140,10 +158,13 @@ class StatusListRegistryFailureIT {
         assertThat(reloadedManagement.getCredentialManagementStatus())
                 .isEqualTo(CredentialStatusManagementType.ISSUED);
 
+        assertThat(loadToken().getStatus(0)).isZero();
+    }
+
+    private TokenStatusList loadToken() throws IOException {
         var statusList = statusListRepository.findById(testStatusList.getId()).orElseThrow();
-        var token = TokenStatusList.loadTokenStatusListToken(
+        return TokenStatusList.loadTokenStatusListToken(
                 (Integer) statusList.getConfig().get("bits"), statusList.getStatusZipped(), 204800);
-        assertThat(token.getStatus(0)).isZero();
     }
 
     private void assertNoSuccessCallbackWasEmitted() {

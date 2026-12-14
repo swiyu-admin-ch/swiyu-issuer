@@ -36,4 +36,18 @@ public class StatusListProperties extends SignatureConfigurationWithHsm {
      */
     @NotNull
     private Duration statusListExpirationTime = Duration.ofDays(365);
+
+    /**
+     * Maximum time a status change request waits for the publication lock of a status list (held by an upload of
+     * another request or instance) before it reports the publication as pending.
+     */
+    @NotNull
+    private Duration publicationLockWait = Duration.ofSeconds(10);
+
+    /**
+     * Lease of the publication lock of a status list. If an instance stops while uploading, other instances can take
+     * the lock over once the lease has expired. Should be longer than the slowest expected upload.
+     */
+    @NotNull
+    private Duration publicationLockLease = Duration.ofSeconds(60);
 }

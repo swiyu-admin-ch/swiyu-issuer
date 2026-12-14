@@ -22,6 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -179,6 +180,48 @@ class CredentialStateServiceTest {
                 CredentialStateMachineConfig.CredentialOfferEvent.CANCEL);
 
         assertNotNull(response);
+    }
+
+    /**
+     * The status lists changed by the management transition are returned, so that they can be published after the
+     * transaction has been committed.
+     */
+    @Test
+    void handleStatusChange_whenTransitionChangedStatusLists_returnsChangedStatusLists() {
+        var mgmt = CredentialManagement.builder()
+                .id(UUID.randomUUID())
+                .credentialOffers(Set.of())
+                .credentialManagementStatus(CredentialStatusManagementType.ISSUED)
+                .build();
+        var changedStatusLists = List.of(UUID.randomUUID(), UUID.randomUUID());
+        when(credentialStateMachine.sendEventAndUpdateStatus(eq(mgmt), any()))
+                .thenReturn(new CredentialStateMachine.StateTransitionResult<>(
+                        CredentialStatusManagementType.REVOKED, true, changedStatusLists));
+
+        var response = stateService.handleStatusChange(
+                mgmt,
+                CredentialStateMachineConfig.CredentialManagementEvent.REVOKE,
+                CredentialStateMachineConfig.CredentialOfferEvent.CANCEL);
+
+        assertEquals(changedStatusLists, response.getStatusLists());
+    }
+
+    @Test
+    void handleStatusChange_whenNoStatusListChanged_returnsNoStatusLists() {
+        var mgmt = CredentialManagement.builder()
+                .id(UUID.randomUUID())
+                .credentialOffers(Set.of())
+                .credentialManagementStatus(CredentialStatusManagementType.ISSUED)
+                .build();
+        when(credentialStateMachine.sendEventAndUpdateStatus(eq(mgmt), any()))
+                .thenReturn(new CredentialStateMachine.StateTransitionResult<>(CredentialStatusManagementType.ISSUED, false));
+
+        var response = stateService.handleStatusChange(
+                mgmt,
+                CredentialStateMachineConfig.CredentialManagementEvent.ISSUE,
+                null);
+
+        assertNull(response.getStatusLists());
     }
 
 }

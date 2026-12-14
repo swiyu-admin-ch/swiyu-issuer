@@ -5,10 +5,14 @@ import ch.admin.bj.swiyu.issuer.domain.credentialoffer.statemachine.CredentialSt
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.statemachine.StateMachine;
 import org.springframework.statemachine.StateMachineEventResult;
 import org.springframework.statemachine.support.DefaultStateMachineContext;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
+
+import java.util.List;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -68,7 +72,7 @@ public class CredentialStateMachine {
             boolean stateChanged = oldStatus != newStatus;
             log.info("Transaction accepted for: {}. New state = {} (changed: {})",
                     stateMachineResult.getMessage(), newStatus, stateChanged);
-            return new StateTransitionResult<>(newStatus, stateChanged);
+            return new StateTransitionResult<>(newStatus, stateChanged, changedStatusListIds(managementStateMachine));
         } else {
             log.error("Transaction failed for: {}.", stateMachineResult.getMessage());
             throw new IllegalStateException("Transition failed for " + stateMachineResult.getMessage());
@@ -134,8 +138,32 @@ public class CredentialStateMachine {
     }
 
     /**
-     * Result of a state transition containing the new status and whether it changed.
+     * Reads the ids of the status lists changed by the actions of the last transition, see
+     * {@link CredentialStateMachineConfig#CHANGED_STATUS_LISTS_VARIABLE}.
      */
-    public record StateTransitionResult<T>(T newStatus, boolean changed) {
+    private static List<UUID> changedStatusListIds(
+            StateMachine<CredentialStatusManagementType, CredentialStateMachineConfig.CredentialManagementEvent> stateMachine) {
+        var changed = stateMachine.getExtendedState().getVariables()
+                .get(CredentialStateMachineConfig.CHANGED_STATUS_LISTS_VARIABLE);
+        if (changed instanceof List<?> ids) {
+            return ids.stream().map(UUID.class::cast).toList();
+        }
+        return List.of();
+    }
+
+    /**
+     * Result of a state transition containing the new status, whether it changed and the ids of the status lists whose
+     * content was changed by the transition (empty if none). Changed status lists still have to be published to the
+     * status registry once the surrounding transaction has been committed.
+     */
+    public record StateTransitionResult<T>(T newStatus, boolean changed, List<UUID> changedStatusListIds) {
+
+        public StateTransitionResult {
+            changedStatusListIds = changedStatusListIds == null ? List.of() : List.copyOf(changedStatusListIds);
+        }
+
+        public StateTransitionResult(T newStatus, boolean changed) {
+            this(newStatus, changed, List.of());
+        }
     }
 }

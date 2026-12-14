@@ -1,6 +1,5 @@
 package ch.admin.bj.swiyu.issuer.service.statuslist;
 
-import ch.admin.bj.swiyu.issuer.common.config.ApplicationProperties;
 import ch.admin.bj.swiyu.issuer.common.config.StatusListProperties;
 import ch.admin.bj.swiyu.issuer.common.exception.ConfigurationException;
 import ch.admin.bj.swiyu.issuer.common.exception.ResourceNotFoundException;
@@ -28,12 +27,14 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Service responsible for persisting status list updates to the database and registry.
+ * Service responsible for persisting status list updates to the database and for uploading a status list to the
+ * registry.
  * <p>
- * This service handles the low-level operations of updating status bits in token status lists,
- * persisting changes to the database, and optionally publishing updates to the external registry.
- * Local changes are always written to the database before they are published, so database failures
- * abort the operation before the registry is updated and registry failures roll the local changes back.
+ * Status changes (revoke, suspend, revalidate) only change the database: the status bits and the content version of
+ * the publication record are committed together in the caller's transaction. Nothing is uploaded inside that
+ * transaction; {@link StatusListPublicationService} publishes the committed state afterwards. This way a failed upload
+ * can neither roll back a status change that other lists already show, nor leave a status list row locked while the
+ * registry is called.
  * </p>
  */
 @Slf4j
@@ -43,11 +44,11 @@ public class StatusListPersistenceService {
 
     private static final String BITS_FIELD_NAME = "bits";
 
-    private final ApplicationProperties applicationProperties;
     private final StatusListProperties statusListProperties;
     private final StatusListRepository statusListRepository;
     private final StatusRegistryClient statusRegistryClient;
     private final StatusListSigningService signingService;
+    private final StatusListPublicationStateService publicationStateService;
 
     /**
      * Marks the given credential entries as revoked in their respective status lists.
@@ -97,12 +98,9 @@ public class StatusListPersistenceService {
     /**
      * Updates the token status lists by setting the given bit for the credential offer statuses provided.
      *
-     * <p>The local state is written and flushed to the database <em>before</em> the external status registry is
-     * updated. This ordering guarantees that:</p>
-     * <ul>
-     *   <li>a database error aborts the operation before any remote state is changed, and</li>
-     *   <li>a registry error fails the transactional operation, rolling back the local changes.</li>
-     * </ul>
+     * <p>The changed lists are written to the database and their content version is incremented in the same
+     * transaction, which marks them as pending publication. The registry is not called here: the lists are published
+     * after the transaction has been committed (see {@link StatusListPublicationService}).</p>
      *
      * @param offerStatus set of the credential offer status containing the status list reference to be updated
      * @param bit         the status bit to set (VALID, REVOKE, or SUSPEND)
@@ -126,27 +124,18 @@ public class StatusListPersistenceService {
             }
         }
 
-        List<UpdatedStatusList> updated = statusListIds.entrySet()
+        List<StatusList> updated = statusListIds.entrySet()
                 .stream()
                 .map(statusListEntry -> updateStatusList(bit, statusListsById.get(statusListEntry.getKey()), statusListEntry.getValue()))
                 .toList();
 
-        // Write the local state first. Flushing here surfaces database errors before the remote registry is
-        // touched, so a failed write can never leave the registry with data that does not exist locally.
         // One repository call instead of save() per status list
-        statusListRepository.saveAllAndFlush(updated.stream()
-                .map(UpdatedStatusList::statusList)
-                .toList());
+        statusListRepository.saveAllAndFlush(updated);
 
-        // Only synchronize the registry once the local changes are written. If a registry update fails, the
-        // exception fails the surrounding transaction and the database changes above are rolled back.
-        if (!applicationProperties.isAutomaticStatusListSynchronizationDisabled()) {
-            updated.forEach(statusList -> publishToRegistry(statusList.statusList(), statusList.token()));
-        }
+        // Commits together with the status bits; publication happens after the commit
+        publicationStateService.markChanged(ids);
 
-        return updated.stream()
-                .map(UpdatedStatusList::statusList)
-                .toList();
+        return updated;
     }
 
     /**
@@ -168,15 +157,14 @@ public class StatusListPersistenceService {
     /**
      * Updates a single already-loaded status list by applying {@code bit} to all {@code affectedIndexes}.
      *
-     * <p>This method only mutates the in-memory state. Persisting and publishing to the registry are the
-     * responsibility of the caller so that the local database is always written before the remote registry.</p>
+     * <p>This method only mutates the in-memory state. Persisting is the responsibility of the caller.</p>
      *
      * @param bit             the status bit to apply (VALID, REVOKE, or SUSPEND)
      * @param statusList      the status list to update
      * @param affectedIndexes the indexes within the status list to update
-     * @return the updated status list and its token
+     * @return the updated status list
      */
-    private UpdatedStatusList updateStatusList(TokenStatusListBit bit, StatusList statusList, List<Integer> affectedIndexes) {
+    private StatusList updateStatusList(TokenStatusListBit bit, StatusList statusList, List<Integer> affectedIndexes) {
         var statusListBits = (Integer) statusList.getConfig().get(BITS_FIELD_NAME);
         StatusListValidator.requireBitSupported(statusListBits, bit, statusList.getUri());
 
@@ -187,7 +175,7 @@ public class StatusListPersistenceService {
                 token.setStatus(index, bit.getBitNumber());
             }
             statusList.setStatusZipped(token.getStatusListData());
-            return new UpdatedStatusList(statusList, token);
+            return statusList;
         } catch (IOException e) {
             log.error("Failed to load status list {}", statusList.getId(), e);
             throw new ConfigurationException(String.format("Failed to load status list %s", statusList.getId()), e);
@@ -206,8 +194,19 @@ public class StatusListPersistenceService {
     }
 
     /**
-     * Helper record: A status list together with the token whose bits have been updated but not yet published.
+     * Publishes the status data stored in the given status list entity to the external registry.
+     *
+     * @param statusListEntity the status list entity
+     * @throws ConfigurationException if the stored status data cannot be loaded
      */
-    private record UpdatedStatusList(StatusList statusList, TokenStatusList token) {
+    public void publishToRegistry(StatusList statusListEntity) {
+        var statusListBits = (Integer) statusListEntity.getConfig().get(BITS_FIELD_NAME);
+        try {
+            var token = TokenStatusList.loadTokenStatusListToken(statusListBits,
+                    statusListEntity.getStatusZipped(), statusListProperties.getStatusListSizeLimit());
+            publishToRegistry(statusListEntity, token);
+        } catch (IOException e) {
+            throw new ConfigurationException(String.format("Failed to load status list %s", statusListEntity.getId()), e);
+        }
     }
 }

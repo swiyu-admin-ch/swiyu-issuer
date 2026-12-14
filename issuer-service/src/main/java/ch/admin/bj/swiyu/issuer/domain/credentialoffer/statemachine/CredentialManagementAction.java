@@ -1,6 +1,8 @@
 package ch.admin.bj.swiyu.issuer.domain.credentialoffer.statemachine;
 
+import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 import org.springframework.messaging.Message;
 import org.springframework.statemachine.StateContext;
@@ -25,20 +27,31 @@ public class CredentialManagementAction {
         public Action<CredentialStatusManagementType, CredentialManagementEvent> revokeAction() {
             return ctx -> {
                 var offerStatusSet = prepareOfferStatusSet(ctx);
-                statusListPersistenceService.revoke(offerStatusSet);
+                rememberChangedStatusLists(ctx, statusListPersistenceService.revoke(offerStatusSet));
             };
         }
         public Action<CredentialStatusManagementType, CredentialManagementEvent> suspendAction() {
             return ctx -> {
                 var offerStatusSet = prepareOfferStatusSet(ctx);
-                statusListPersistenceService.suspend(offerStatusSet);
+                rememberChangedStatusLists(ctx, statusListPersistenceService.suspend(offerStatusSet));
             };
         }
         public Action<CredentialStatusManagementType, CredentialManagementEvent> revalidateAction() {
             return ctx -> {
                 var offerStatusSet = prepareOfferStatusSet(ctx);
-                statusListPersistenceService.revalidate(offerStatusSet);
+                rememberChangedStatusLists(ctx, statusListPersistenceService.revalidate(offerStatusSet));
             };
+        }
+
+        /**
+         * Exposes the ids of the changed status lists to the caller of the state machine, which publishes them once
+         * the surrounding transaction has been committed.
+         */
+        private static void rememberChangedStatusLists(
+                StateContext<CredentialStatusManagementType, CredentialManagementEvent> ctx,
+                List<UUID> changedStatusListIds) {
+            ctx.getExtendedState().getVariables()
+                    .put(CredentialStateMachineConfig.CHANGED_STATUS_LISTS_VARIABLE, List.copyOf(changedStatusListIds));
         }
 
 

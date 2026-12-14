@@ -222,6 +222,12 @@ public class CredentialManagementService {
      * via webhook.
      * </p>
      *
+     * <p>
+     * Changed status lists are only saved (and marked as pending publication) in
+     * this transaction; they are listed in the returned DTO and must be published
+     * after the commit, see {@link CredentialStatusUpdateService}.
+     * </p>
+     *
      * @param credentialManagementId the id of the credential offer to update
      * @param requestedNewStatus     the requested new status DTO
      * @return an {@link UpdateStatusResponseDto} describing the updated credential

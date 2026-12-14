@@ -1,14 +1,13 @@
 package ch.admin.bj.swiyu.issuer.service.statuslist;
 
-import ch.admin.bj.swiyu.issuer.common.config.ApplicationProperties;
 import ch.admin.bj.swiyu.issuer.common.config.StatusListProperties;
-import ch.admin.bj.swiyu.issuer.common.exception.UpdateStatusListException;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.*;
 import ch.admin.bj.swiyu.issuer.service.statusregistry.StatusRegistryClient;
 import ch.admin.bj.swiyu.statuslist.TokenStatusList;
 import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mockito;
 
@@ -22,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -35,8 +34,8 @@ import static org.mockito.Mockito.when;
  * Unit tests for {@link StatusListPersistenceService}.
  * <p>
  * These tests verify the correct update and persistence of status list entries
- * for revoke, suspend, and revalidate operations, as well as the ordering of the local
- * database write and the external registry synchronization.
+ * for revoke, suspend, and revalidate operations, and that a status change only marks the changed lists for
+ * publication instead of uploading them inside the transaction.
  */
 class StatusListPersistenceServiceTest {
 
@@ -44,29 +43,28 @@ class StatusListPersistenceServiceTest {
     private StatusListRepository statusListRepository;
     private StatusListSigningService signingService;
     private StatusRegistryClient statusRegistryClient;
-    private ApplicationProperties applicationProperties;
+    private StatusListPublicationStateService publicationStateService;
     private StatusListProperties statusListProperties;
     private CredentialOfferStatus offerStatus;
 
     /**
      * Sets up the test environment by mocking all dependencies and configuring
-     * the service under test. Disables automatic status list synchronization.
+     * the service under test.
      */
     @BeforeEach
     void setUp() {
         statusListRepository = mock(StatusListRepository.class);
         signingService = mock(StatusListSigningService.class);
         statusRegistryClient = mock(StatusRegistryClient.class);
-        applicationProperties = mock(ApplicationProperties.class);
+        publicationStateService = mock(StatusListPublicationStateService.class);
         statusListProperties = mock(StatusListProperties.class);
         when(statusListProperties.getStatusListSizeLimit()).thenReturn(100 * 1024 * 1024); // 100 MB
-        when(applicationProperties.isAutomaticStatusListSynchronizationDisabled()).thenReturn(true); // Disable registry sync in tests
         persistenceService = new StatusListPersistenceService(
-                applicationProperties,
                 statusListProperties,
                 statusListRepository,
                 statusRegistryClient,
-                signingService
+                signingService,
+                publicationStateService
         );
     }
 
@@ -161,54 +159,54 @@ class StatusListPersistenceServiceTest {
     }
 
     @Test
-    void revoke_whenAutomaticSynchronizationEnabled_flushesDatabaseBeforePublishingToRegistry() throws Exception {
+    void revoke_whenStatusListChanged_savesAndMarksForPublicationWithoutUploading() throws Exception {
         var statusListId = UUID.randomUUID();
         givenStatusListAndOfferStatus(statusListId, 1);
-        enableRegistrySynchronization();
 
         persistenceService.revoke(Set.of(offerStatus));
 
-        InOrder inOrder = inOrder(statusListRepository, statusRegistryClient);
+        InOrder inOrder = inOrder(statusListRepository, publicationStateService);
         inOrder.verify(statusListRepository).saveAllAndFlush(anyList());
-        inOrder.verify(statusRegistryClient).updateStatusListEntry(any(), anyString());
+        inOrder.verify(publicationStateService).markChanged(List.of(statusListId));
+        verifyNoInteractions(statusRegistryClient, signingService);
     }
 
     @Test
-    void revoke_whenDatabaseWriteFails_doesNotPublishToRegistry() throws Exception {
+    void revoke_whenDatabaseWriteFails_doesNotMarkForPublication() throws Exception {
         var statusListId = UUID.randomUUID();
         givenStatusListAndOfferStatus(statusListId, 1);
-        enableRegistrySynchronization();
         doThrow(new RuntimeException("database unavailable"))
                 .when(statusListRepository).saveAllAndFlush(anyList());
 
         assertThrows(RuntimeException.class, () -> persistenceService.revoke(Set.of(offerStatus)));
 
+        verify(publicationStateService, never()).markChanged(any());
         verifyNoInteractions(statusRegistryClient);
         verify(signingService, never()).buildSignedStatusListJwt(any(), any());
     }
 
     @Test
-    void revoke_whenRegistryUpdateFails_propagatesExceptionSoTheTransactionRollsBack() throws Exception {
+    void publishToRegistry_whenOnlyEntityGiven_uploadsStoredStatusData() throws Exception {
         var statusListId = UUID.randomUUID();
-        givenStatusListAndOfferStatus(statusListId, 1);
-        enableRegistrySynchronization();
-        doThrow(new UpdateStatusListException("registry unavailable"))
-                .when(statusRegistryClient).updateStatusListEntry(any(), anyString());
+        var token = new TokenStatusList(8, 10);
+        token.setStatus(3, TokenStatusListBit.REVOKE.getValue());
+        var statusList = StatusList.builder()
+                .id(statusListId)
+                .uri("https://example.com/" + statusListId)
+                .config(Map.of("bits", 8))
+                .statusZipped(token.getStatusListData())
+                .maxLength(10)
+                .build();
+        var jwt = mock(SignedJWT.class);
+        when(jwt.serialize()).thenReturn("signed-status-list");
+        when(signingService.buildSignedStatusListJwt(any(), any())).thenReturn(jwt);
 
-        assertThrows(UpdateStatusListException.class, () -> persistenceService.revoke(Set.of(offerStatus)));
+        persistenceService.publishToRegistry(statusList);
 
-        verify(statusListRepository).saveAllAndFlush(anyList());
-    }
-
-    @Test
-    void revoke_whenAutomaticSynchronizationDisabled_doesNotPublishToRegistry() throws Exception {
-        var statusListId = UUID.randomUUID();
-        givenStatusListAndOfferStatus(statusListId, 1);
-
-        persistenceService.revoke(Set.of(offerStatus));
-
-        verifyNoInteractions(statusRegistryClient);
-        verify(statusListRepository).saveAllAndFlush(anyList());
+        var tokenCaptor = ArgumentCaptor.forClass(TokenStatusList.class);
+        verify(signingService).buildSignedStatusListJwt(eq(statusList), tokenCaptor.capture());
+        assertEquals(TokenStatusListBit.REVOKE.getValue(), tokenCaptor.getValue().getStatus(3));
+        verify(statusRegistryClient).updateStatusListEntry(statusList, "signed-status-list");
     }
 
     private void givenStatusListAndOfferStatus(UUID statusListId, int index) throws IOException {
@@ -227,12 +225,5 @@ class StatusListPersistenceServiceTest {
         when(offerStatus.getId()).thenReturn(id);
         when(id.getStatusListId()).thenReturn(statusListId);
         when(id.getIndex()).thenReturn(index);
-    }
-
-    private void enableRegistrySynchronization() {
-        when(applicationProperties.isAutomaticStatusListSynchronizationDisabled()).thenReturn(false);
-        var jwt = mock(SignedJWT.class);
-        when(jwt.serialize()).thenReturn("status-list-jwt");
-        when(signingService.buildSignedStatusListJwt(any(), any())).thenReturn(jwt);
     }
 }

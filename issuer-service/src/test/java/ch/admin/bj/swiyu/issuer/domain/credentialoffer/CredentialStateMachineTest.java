@@ -11,6 +11,7 @@ import ch.admin.bj.swiyu.issuer.service.webhook.EventProducerService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -112,6 +113,36 @@ public class CredentialStateMachineTest {
                 stateMachine.sendEventAndUpdateStatus(entity, CredentialStateMachineConfig.CredentialManagementEvent.SUSPEND));
 
         verify(eventProducerService).produceManagementStateChangeEvent(entity.getId(), CredentialStatusManagementType.SUSPENDED);
+    }
+
+    /**
+     * Verifies that the status lists changed by the revoke action are returned to the caller, which publishes them
+     * after the transaction has been committed.
+     */
+    @Test
+    void sendEventAndUpdateStatus_whenRevokeChangesStatusLists_returnsChangedStatusListIds() {
+        var entity = new CredentialManagement();
+        entity.setId(UUID.randomUUID());
+        entity.setCredentialManagementStatus(CredentialStatusManagementType.ISSUED);
+        var changedStatusLists = List.of(UUID.randomUUID(), UUID.randomUUID());
+        when(statusListPersistenceService.revoke(any(Set.class))).thenReturn(changedStatusLists);
+
+        var result = stateMachine.sendEventAndUpdateStatus(entity, CredentialStateMachineConfig.CredentialManagementEvent.REVOKE);
+
+        assertEquals(CredentialStatusManagementType.REVOKED, result.newStatus());
+        assertEquals(changedStatusLists, result.changedStatusListIds());
+    }
+
+    @Test
+    void sendEventAndUpdateStatus_whenTransitionHasNoStatusListAction_returnsNoChangedStatusLists() {
+        var entity = new CredentialManagement();
+        entity.setId(UUID.randomUUID());
+        entity.setCredentialManagementStatus(CredentialStatusManagementType.INIT);
+
+        var result = stateMachine.sendEventAndUpdateStatus(entity, CredentialStateMachineConfig.CredentialManagementEvent.ISSUE);
+
+        assertTrue(result.changedStatusListIds().isEmpty());
+        verifyNoInteractions(statusListPersistenceService);
     }
 
 }

@@ -9,6 +9,7 @@ import ch.admin.bj.swiyu.issuer.dto.credentialofferstatus.StatusResponseDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialofferstatus.UpdateCredentialStatusRequestTypeDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialofferstatus.UpdateStatusResponseDto;
 import ch.admin.bj.swiyu.issuer.service.management.CredentialManagementService;
+import ch.admin.bj.swiyu.issuer.service.management.CredentialStatusUpdateService;
 import io.micrometer.core.annotation.Timed;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -19,7 +20,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -33,6 +36,7 @@ import java.util.UUID;
 public class CredentialManagementController {
 
     private final CredentialManagementService credentialManagementService;
+    private final CredentialStatusUpdateService credentialStatusUpdateService;
 
     @Timed
     @PostMapping("")
@@ -150,11 +154,42 @@ public class CredentialManagementController {
 
     @Timed
     @PatchMapping("/{credentialManagementId}/status")
-    @Operation(summary = "Set the status of an offer or the verifiable credential associated with the id.")
-    public UpdateStatusResponseDto updateCredentialStatus(@PathVariable UUID credentialManagementId,
-                                                          @Parameter(in = ParameterIn.QUERY, schema = @Schema(implementation = UpdateCredentialStatusRequestTypeDto.class))
-                                                          @RequestParam("credentialStatus") UpdateCredentialStatusRequestTypeDto credentialStatus) {
+    @Operation(summary = "Set the status of an offer or the verifiable credential associated with the id.",
+            description = """
+                    Changes of the credential status (e.g. revoke, suspend, revalidate) are saved first and then published \
+                    to the status registry. If the publication of a changed status list fails, the status change is \
+                    still saved and the response has HTTP status 202 with `publication_pending: true`. In this case an \
+                    error callback `STATUS_LIST_UPDATE_FAILED` is sent and the publication is retried automatically; \
+                    until it succeeds, verifiers still see the previous status.
+                    """,
+            responses = {
+                    @ApiResponse(
+                            responseCode = "200",
+                            description = "Credential status updated and all changed status lists published",
+                            content = @Content(schema = @Schema(implementation = UpdateStatusResponseDto.class))
+                    ),
+                    @ApiResponse(
+                            responseCode = "202",
+                            description = """
+                                    Credential status updated, but at least one changed status list could not be \
+                                    published to the status registry yet (`publication_pending: true`). The \
+                                    publication is retried automatically.
+                                    """,
+                            content = @Content(schema = @Schema(implementation = UpdateStatusResponseDto.class))
+                    ),
+                    @ApiResponse(
+                            responseCode = "400",
+                            description = "Bad request, e.g. the requested status transition is not allowed. Nothing has been changed.",
+                            content = @Content(schema = @Schema(implementation = Object.class))
+                    )
+            }
+    )
+    public ResponseEntity<UpdateStatusResponseDto> updateCredentialStatus(@PathVariable UUID credentialManagementId,
+                                                                          @Parameter(in = ParameterIn.QUERY, schema = @Schema(implementation = UpdateCredentialStatusRequestTypeDto.class))
+                                                                          @RequestParam("credentialStatus") UpdateCredentialStatusRequestTypeDto credentialStatus) {
 
-        return credentialManagementService.updateCredentialStatus(credentialManagementId, credentialStatus);
+        var response = credentialStatusUpdateService.updateCredentialStatus(credentialManagementId, credentialStatus);
+        var httpStatus = Boolean.TRUE.equals(response.getPublicationPending()) ? HttpStatus.ACCEPTED : HttpStatus.OK;
+        return ResponseEntity.status(httpStatus).body(response);
     }
 }

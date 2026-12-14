@@ -254,7 +254,10 @@ class CredentialManagementServiceTest {
 
         when(persistenceService.findCredentialManagementByIdForUpdate(mgmt.getId())).thenReturn(mgmt);
         when(stateService.handleStatusChange(any(), any(), any()))
-                .thenReturn(new UpdateStatusResponseDto(mgmt.getId(), CredentialStatusTypeDto.SUSPENDED, null));
+                .thenReturn(UpdateStatusResponseDto.builder()
+                        .id(mgmt.getId())
+                        .credentialStatus(CredentialStatusTypeDto.SUSPENDED)
+                        .build());
 
         credentialService.updateCredentialStatus(mgmt.getId(), UpdateCredentialStatusRequestTypeDto.SUSPENDED);
 
