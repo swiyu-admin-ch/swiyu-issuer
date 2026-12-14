@@ -16,6 +16,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Status updates no longer fail when several uploads to the status registry are rejected with 401 at the same time,
+  for example when the access token expires under load. Requests that do not get the token refresh lock now wait for
+  the new token (`SWIYU_STATUS_REGISTRY_TOKEN_REFRESH_WAIT_TIMEOUT`, default `PT30S`) or reuse a token that another
+  request or instance has already stored, and the refreshed token is committed before the lock is released (#1589).
+- The status registry token refresh lock now expires after 2 minutes instead of 10 if the instance holding it dies
+  (`SWIYU_STATUS_REGISTRY_TOKEN_REFRESH_LOCK_AT_MOST`). A token refresh that finishes after its lock expired no longer
+  overwrites a token set stored by another instance in the meantime (#1589).
+- Status list uploads to the status registry use at most half of the database connection pool at the same time and
+  fail if no upload slot becomes free in time (`SWIYU_STATUS_REGISTRY_UPLOAD_SLOT_WAIT_TIMEOUT`, default `PT10S`), so
+  that waiting uploads cannot block a token refresh until the connection pool times out (#1589).
+
 
 ## [5.2.2] - 2026-12-15
 
