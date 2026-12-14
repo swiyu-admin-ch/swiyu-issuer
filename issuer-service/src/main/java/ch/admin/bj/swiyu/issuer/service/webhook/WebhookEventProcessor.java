@@ -3,27 +3,42 @@ package ch.admin.bj.swiyu.issuer.service.webhook;
 import ch.admin.bj.swiyu.issuer.common.config.WebhookProperties;
 import ch.admin.bj.swiyu.issuer.domain.callback.CallbackEvent;
 import ch.admin.bj.swiyu.issuer.domain.callback.CallbackEventRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.logstash.logback.util.StringUtils;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientException;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
  * Service responsible for processing and sending webhook callback events to external systems.
  * Runs periodically to send pending events via HTTP POST requests.
+ * <p>
+ * Authorization of the requests is applied by the configured {@link WebhookRequestAuthenticator}
+ * (none, static API key or OAuth2 client_credentials). Failed deliveries - including failures to
+ * obtain credentials - are retried on the next scheduled execution to guarantee at-least-once delivery.
  */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class WebhookEventProcessor {
     private final WebhookProperties webhookProperties;
     private final CallbackEventRepository callbackEventRepository;
     private final WebClient webClient;
+    private final WebhookRequestAuthenticator webhookRequestAuthenticator;
+
+    public WebhookEventProcessor(WebhookProperties webhookProperties,
+                                 CallbackEventRepository callbackEventRepository,
+                                 @Qualifier("webhookWebClient") WebClient webClient,
+                                 WebhookRequestAuthenticator webhookRequestAuthenticator) {
+        this.webhookProperties = webhookProperties;
+        this.callbackEventRepository = callbackEventRepository;
+        this.webClient = webClient;
+        this.webhookRequestAuthenticator = webhookRequestAuthenticator;
+    }
 
     /**
      * Periodically processes all pending callback events and sends them to the configured callback URI.
@@ -37,43 +52,54 @@ public class WebhookEventProcessor {
             // No Callback URI defined; We do not need to do callbacks
             return;
         }
-        
+
         var events = callbackEventRepository.findAll();
         if (!events.isEmpty()) {
             log.debug("Processing {} pending callback event(s)", events.size());
         }
-        
-        events.forEach(event -> processCallbackEvent(
-                event, 
-                webhookProperties.getCallbackUri(), 
-                webhookProperties.getApiKeyHeader(), 
-                webhookProperties.getApiKeyValue()
-        ));
+
+        events.forEach(this::processCallbackEvent);
     }
 
-    private void processCallbackEvent(CallbackEvent event, String callbackUri, String authHeader, String authValue) {
-        var request = webClient.post()
-                .uri(callbackUri);
-                
-        if (!StringUtils.isBlank(authHeader)) {
-            request = request.header(authHeader, authValue);
-        }
-
+    private void processCallbackEvent(CallbackEvent event) {
+        var callbackUri = webhookProperties.getCallbackUri();
         try {
-            request
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .bodyValue(CallbackMapper.toWebhookCallbackDto(event))
-                    .retrieve()
-                    .toBodilessEntity()
-                    .block();
-            
-            callbackEventRepository.delete(event);
-            log.info("Successfully sent callback event {} to {}", event.getId(), callbackUri);
-        } catch (WebClientException e) {
-            // Note: If delivery failed we will keep retrying to send the message ad-infinitum.
-            // This is intended behaviour as we have to guarantee an at-least-once delivery.
-            log.error("Callback to {} failed with status code with message {}",
-                    callbackUri, e.getMessage());
+            sendCallbackEvent(event, callbackUri);
+        } catch (WebClientResponseException.Unauthorized unauthorized) {
+            // The cached credentials were rejected by the receiver (e.g. revoked token).
+            // Discard them and retry once with freshly obtained credentials.
+            log.info("Callback event {} to {} was rejected with 401 Unauthorized. Retrying once with refreshed credentials.",
+                    event.getId(), callbackUri);
+            webhookRequestAuthenticator.onUnauthorized();
+            try {
+                sendCallbackEvent(event, callbackUri);
+            } catch (WebClientException | WebhookAuthenticationException e) {
+                logDeliveryFailure(callbackUri, e);
+            }
+        } catch (WebClientException | WebhookAuthenticationException e) {
+            logDeliveryFailure(callbackUri, e);
         }
+    }
+
+    private void sendCallbackEvent(CallbackEvent event, String callbackUri) {
+        var request = webhookRequestAuthenticator.authenticate(
+                webClient.post()
+                        .uri(callbackUri)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue(CallbackMapper.toWebhookCallbackDto(event)));
+
+        request
+                .retrieve()
+                .toBodilessEntity()
+                .block();
+
+        callbackEventRepository.delete(event);
+        log.info("Successfully sent callback event {} to {}", event.getId(), callbackUri);
+    }
+
+    private static void logDeliveryFailure(String callbackUri, Exception e) {
+        // Note: If delivery failed we will keep retrying to send the message ad-infinitum.
+        // This is intended behaviour as we have to guarantee an at-least-once delivery.
+        log.error("Callback to {} failed with status code with message {}", callbackUri, e.getMessage());
     }
 }

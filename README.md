@@ -300,7 +300,7 @@ The Generic Issuer service is configured using environment variables.
 | OPENID_CONFIG_FILE                               | JSON file containing the OpenID Connect Configuration of the Issuer. Placeholder replacement is done as described in Config File Placeholders                                                                                                                                                                                                                                                                                                                 |
 | METADATA_CONFIG_FILE                             | The OID4VCI Metadata as a json. Placeholder replacement is done as described in Config File Placeholders. For details on the OID4VCI Metadata consult the OID4VCI Specification.                                                                                                                                                                                                                                                                              |
 | SDJWT_KEY (Optional - See HSM)                   | The private key used to sign SD-JWT Credentials. The matching public key must be published on the base registry for verification. - Not recommended.                                                                                                                                                                                                                                                                                                          |
-| DID_SDJWT_VERIFICATION_METHOD                    | The full DID with fragment as used to find the public key for sd-jwt VCs in the DID Document. eg: `did:webvh:<base-registry-url>:<issuer_uuid>#<sd-jwt-public-key-fragment>`                                                                                                                                                                                                                                                                                    |
+| DID_SDJWT_VERIFICATION_METHOD                    | The full DID with fragment as used to find the public key for sd-jwt VCs in the DID Document. eg: `did:webvh:<base-registry-url>:<issuer_uuid>#<sd-jwt-public-key-fragment>`                                                                                                                                                                                                                                                                                  |
 | MIN_DEFERRED_OFFER_WAITING_SECONDS               | For the deferred flow. Polling interval for the deferred flow. Defines how long a wallet should wait after receiving the transaction_id until it tries to fetch the actual credential. This value will be shown as `interval` in the deferred response.                                                                                                                                                                                                       |
 | DEFERRED_OFFER_VALIDITY_SECONDS                  | For the deferred flow. Defines how long (in seconds) an offer can be in the deferred / ready state until it is expired.                                                                                                                                                                                                                                                                                                                                       |
 | URL_REWRITE_MAPPING                              | Json object for url replacements during rest client call. Key represents the original url and value the one which should be used instead (e.g. {"https://mysample1.ch":"https://somethingdiffeerent1.ch"})                                                                                                                                                                                                                                                    |
@@ -314,7 +314,7 @@ The Generic Issuer service is configured using environment variables.
 | Variable                                             | Description                                                                                                                                                                                                 | Default  |
 |:-----------------------------------------------------|:------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|:---------|
 | STATUS_LIST_KEY                                      | Private Signing Key for the status list vc, the matching public key should be published on the base registry                                                                                                | _(none)_ |
-| DID_STATUS_LIST_VERIFICATION_METHOD                  | Verification Method (id of the public key as in did doc) of the public part of the status list signing key. Contains the whole did:webvh:....#keyFragment                                                     | _(none)_ |
+| DID_STATUS_LIST_VERIFICATION_METHOD                  | Verification Method (id of the public key as in did doc) of the public part of the status list signing key. Contains the whole did:webvh:....#keyFragment                                                   | _(none)_ |
 | SWIYU_PARTNER_ID                                     | Your business partner id. This is provided by the swiyu portal.                                                                                                                                             | _(none)_ |
 | SWIYU_STATUS_REGISTRY_API_URL                        | The api url to use for requests to the status registry api. This is provided by the swiyu portal.                                                                                                           | _(none)_ |
 | SWIYU_STATUS_REGISTRY_TOKEN_URL                      | The token url to get authentication to use the status registry api. This is provided by the swiyu portal.                                                                                                   | _(none)_ |
@@ -346,14 +346,6 @@ if `SWIYU_TRUST_REGISTRY_API_URL` is not set, trust statement caching is disable
 
 #### Caching
 
-| Variable                       | Description                                                                           |
-|:-------------------------------|:--------------------------------------------------------------------------------------|
-| MONITORING_BASIC_AUTH_ENABLED  | Enables basic auth protection of the /actuator/prometheus endpoint. (Default: false)  |
-| MONITORING_BASIC_AUTH_USERNAME | Sets the username for the basic auth protection of the /actuator/prometheus endpoint. |
-| MONITORING_BASIC_AUTH_PASSWORD | Sets the password for the basic auth protection of the /actuator/prometheus endpoint. |
-
-#### Monitoring
-
 | Variable                            | Description                                                                                                                                                                                                                                                                                                                                               | Type | Default       |
 |-------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------|---------------|
 | PUBLIC_KEY_CACHE_TTL_MILLI          | TTL in milliseconds how long a public key result should be cached                                                                                                                                                                                                                                                                                         | int  | 3600000 (1h)  |
@@ -370,15 +362,24 @@ excludes attackers being able to send crafted payloads to these management endpo
 these endpoints, they must have completely taken over the business component and can already do everything.
 
 Management Endpoints can be secured as OAuth2 Resource Server using Spring Security, if required. The generic component
-leaves user management to the business component.
+leaves user management and multi-tenancy concerns to the business component.
 
 For more details see the
 official [spring security documentation](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/index.html).
 
-For easy playground setup or when using the component in an isolated zone security starts deactivated. It is activated
-when the appropriate environment variables are set.
+Security options can be controlled using following options.
+Note that by default OAuth is active to prevent accidentally exposing unprotected endpoints.
+If not providing any of the SPRING_SECURITY_OAUTH2_RESOURCESERVER_... configurations the service will not start.
+
+| Variable                      | Description                                                                                     |
+|-------------------------------|-------------------------------------------------------------------------------------------------|
+| OAUTH_RESOURCE_SERVER_ENABLED | Enables using OAuth. If no working OAuth configuration is found, will stop the service startup. |
+| DPOP_RESOURCE_SERVER_ENABLED  | Enables using DPoP on top of OAuth (Requires OAUTH_RESOURCE_SERVER_ENABLED=true)                | 
 
 ##### Fixed single asymmetric key
+
+Spring Security allows configuration of a single key. This should only be used for testing purposes or a development
+environment. Note that for this single public key Spring Security only allows RSA.
 
 | Variable                                                    | Description                                                                                                                                                                                        | Type                             |
 |-------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------|
@@ -386,15 +387,40 @@ when the appropriate environment variables are set.
 
 ##### Authorization Server
 
+This is the recommended security to protect the management endpoints.
+
 | Variable                                                | Description                                                                                                                                                                                                                                                                        | Type         |
 |---------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------|
 | SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI     | URI to the issuer including path component. Will be resolved to <issuer-uri>/.well-known/openid-configuration to fetch the public key [See Details](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#_specifying_the_authorization_server) | URI / String |
 | SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI     | URI directly to fetch directly the jwk-set instead of fetching the openid connect first.                                                                                                                                                                                           | URI / String |
-| SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWSALGORITHMS | List of algorithms supported for the key of the jkw-set. Defaults to only RS256.                                                                                                                                                                                                   | String       |
+| SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWSALGORITHMS | List of algorithms supported for the key of the jkw-set.                                                                                                                                                                                                                           | String       |
+| SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_AUDIENCES     | This is the audience the JWT was sent to. [See Details](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#_supplying_audiences)                                                                                                             |
 
 Other properties as defined by spring can be used.
 
-Multitenancy is not supported.
+##### DPoP
+
+DPoP-bound access tokens (RFC 9449) are optionally supported in addition to Bearer tokens. The authorization server must
+then issue DPoP-bound tokens (`cnf.jkt` claim, or `cnf.jkt` in the introspection response for opaque tokens).
+
+##### Multitenancy
+
+Multitenancy is not supported. For management interactions the generic issuer expects all requests to come from the
+business issuer.
+If required, the business issuer should implement multitenancy.
+
+##### Monitoring
+
+Monitoring has security options in similar fashion to the management endpoints with the addition of a basic auth option
+to be used if the system setup allows for no security for regular monitoring endpoints.
+
+| Variable                                 | Description                                                                                                                  |
+|:-----------------------------------------|:-----------------------------------------------------------------------------------------------------------------------------|
+| MONITORING_OAUTH_RESOURCE_SERVER_ENABLED | Enables using OAuth for all monitoring endpoints. If no working OAuth configuration is found, will stop the service startup. |
+| MONITORING_DPOP_RESOURCE_SERVER_ENABLED  | Enables using DPoP on top of OAuth (Requires OAUTH_RESOURCE_SERVER_ENABLED=true)                                             | 
+| MONITORING_BASIC_AUTH_ENABLED            | Enables basic auth protection of the /actuator/prometheus endpoint. (Default: false)                                         |
+| MONITORING_BASIC_AUTH_USERNAME           | Sets the username for the basic auth protection of the /actuator/prometheus endpoint.                                        |
+| MONITORING_BASIC_AUTH_PASSWORD           | Sets the password for the basic auth protection of the /actuator/prometheus endpoint.                                        |
 
 #### JWT Based Data Integrity
 
@@ -403,7 +429,7 @@ set the environment variables with the allowed public key as a JSON Web Key Set
 
 | Variable                  | Description                                                                                                                                                                                                                     |
 |:--------------------------|:--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| ENABLE_JWT_AUTH           | Enables the requirement of writing calls to the issuer service to be signed JWT                                                                                                                                                 |
+| ENABLE_JWT_AUTH           | Enables the requirement of writing calls to the issuer service to be signed JWT (Deprecated)                                                                                                                                    |
 | JWKS_ALLOWLIST (Optional) | When ENABLE_JWT_AUTH is set to true with this property the public keys authorized to perform a writing call can be set as a Json Web Key set according to [RFC7517](https://datatracker.ietf.org/doc/html/rfc7517#appendix-A.1) |
 
 ```
@@ -497,8 +523,8 @@ you do this depends on the image variant you deploy (see
 > one and no `key_id` is set, a matching entry from the configured signing keys is used. If none matches, the request
 > fails, unless `ALLOW_DEFAULT_HSM_KEY_FALLBACK=true` is set, in which case the default HSM key is used.
 
-| Name                           | Description                                                                                                                                                                                                                                               |
-|--------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Name                           | Description                                                                                                                                                                                                                                                                                                                                                                     |
+|--------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | ALLOW_DEFAULT_HSM_KEY_FALLBACK | (Default: false) Sign with the default HSM key when a `configuration_override` has its own `verification_method` but no `key_id`, and no configured signing key matches. Only enable if that `verification_method` references the public key of the default HSM key in the DID document. Otherwise the issued credentials, status lists and signed metadata cannot be verified. |
 
 ### Config Files
@@ -541,7 +567,19 @@ In our deployment we can set the value by adding in the environment variable
 
 > The paths specified below are referring to the json structure of the credential issuer metadata as specified in
 >
-the [OpenID4VCI specification](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0-ID1.html#section-11.2.3)
+>
+>
+>
+>
+>
+>
+>
+>
+>
+>
+>
+>
+> the [OpenID4VCI specification](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0-ID1.html#section-11.2.3)
 
 | Config path                                                                   | Allowed values                                                              | Required | Comment                                     |
 |-------------------------------------------------------------------------------|-----------------------------------------------------------------------------|----------|---------------------------------------------|
@@ -621,12 +659,28 @@ It is possible to configure a Webhook Callback endpoint, optionally secured by A
 callback events will be retried until successful, to guarantee an at-least-once delivery.
 Failed deliveries will create error logs and be retried in the next interval.
 
-| Variable               | Description                                                                                                                                                                             |
-|------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| WEBHOOK_CALLBACK_URI   | Full URI of the REST endpoint where webhooks shall be sent to. No Callback events will be created if not set.                                                                           |
-| WEBHOOK_API_KEY_HEADER | (Optional) API key header, if the callback uri has a api key for protection. Will be used as HTTP header key.                                                                           |
-| WEBHOOK_API_KEY_VALUE  | (Optional, Required if WEBHOOK_API_KEY_HEADER is set) The API key used.                                                                                                                 |
-| WEBHOOK_INTERVAL       | How often the collected events are sent. Value interpreted as milliseconds if given a plain integer or an [ISO 8601 duration format](https://en.wikipedia.org/wiki/ISO_8601#Durations). |
+| Variable                       | Description                                                                                                                                                                             |
+|--------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| WEBHOOK_CALLBACK_URI           | Full URI of the REST endpoint where webhooks shall be sent to. No Callback events will be created if not set.                                                                           |
+| WEBHOOK_AUTH_TYPE              | (Optional) Authorization mode for the callbacks: `NONE`, `BASIC` or `OAUTH2`. If not set, `BASIC` is inferred when an API key header is configured, otherwise `NONE`.                   |
+| WEBHOOK_API_KEY_HEADER         | (Optional, `BASIC` mode) API key header, if the callback uri has a api key for protection. Will be used as HTTP header key.                                                             |
+| WEBHOOK_API_KEY_VALUE          | (Optional, Required if WEBHOOK_API_KEY_HEADER is set, `BASIC` mode) The API key used.                                                                                                   |
+| WEBHOOK_OAUTH2_REGISTRATION_ID | (Optional, `OAUTH2` mode) Id of the Spring OAuth2 client registration used to obtain the access token. Defaults to `webhook`.                                                           |
+| WEBHOOK_INTERVAL               | How often the collected events are sent. Value interpreted as milliseconds if given a plain integer or an [ISO 8601 duration format](https://en.wikipedia.org/wiki/ISO_8601#Durations). |
+
+In `OAUTH2` mode the callback is sent with `Authorization: Bearer <access-token>` obtained via the OAuth2
+`client_credentials` grant. The OAuth2 client is configured with the standard Spring Boot properties, e.g.:
+
+| Variable                                                                      | Description                                 |
+|-------------------------------------------------------------------------------|---------------------------------------------|
+| SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_WEBHOOK_CLIENTID                   | OAuth2 client id                            |
+| SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_WEBHOOK_CLIENTSECRET               | OAuth2 client secret                        |
+| SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_WEBHOOK_CLIENTAUTHENTICATIONMETHOD | Optional, defaults to `client_secret_basic` |
+| SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_WEBHOOK_AUTHORIZATIONGRANTTYPE     | Must be `client_credentials`                |
+| SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_WEBHOOK_TOKENURI                       | Token endpoint of the authorization server  |
+
+The access token is cached and re-requested when it expires. When the receiver answers with `401 Unauthorized`
+the cached token is discarded and the callback is retried once with a fresh token.
 
 Callbacks will be sent on change of VC state, such as when the VC is issued to a holder or is deferred.
 Errors which concern the issuing process also create callbacks.
@@ -663,25 +717,28 @@ in [OpenAPI](openapi.yaml).
 
 Renewal requests are by default refused for credentials which are revoked or suspended. It is possible to use
 `ENABLE_SUSPENDED_RENEWAL` to allow suspended credentials to be renewed.
->[!NOTE]
->When using the `configuration_override` functionality during the renewal process, the override from the most recent renewal is used for the signed metadata. If no renewal has taken place yet, the initial override is used instead.
+> [!NOTE]
+> When using the `configuration_override` functionality during the renewal process, the override from the most recent
+renewal is used for the signed metadata. If no renewal has taken place yet, the initial override is used instead.
 
 > [!WARNING]
->If you use the `configuration_override` functionality, for example when using an HSM, make sure that the keys used in the configuration override from the last renewal or initial issuance are kept. Otherwise, the signed_metadata functionality may fail, potentially causing the entire renewal process to fail.
+> If you use the `configuration_override` functionality, for example when using an HSM, make sure that the keys used in
+the configuration override from the last renewal or initial issuance are kept. Otherwise, the signed_metadata
+functionality may fail, potentially causing the entire renewal process to fail.
 
 
 > [!WARNING]
->Allowing renewal of suspended credentials should be done only with great care.
+> Allowing renewal of suspended credentials should be done only with great care.
 All credentials are created initially with the valid state - this is the initial state of all status list indexes.
 When renewing a suspended credential it will be immediately be set to suspended. Until the data has reached the read
 status registry it can take up to 15 minutes. In this time holders have a valid credential, despite the status being
 suspended.
 >
 > To circumvent providing holders accidentally with valid credentials despite the credentials being suspended
-`credential_valid_from` can be used. Note that it should be set sufficiently far in the future, taking in account the
-rounding which takes place to provide herd anonymity.
-When using `credential_valid_from` for renewal, it should also be used when creating initial credential offers to
-prevent leaking the information that this is a renewed batch or that the holder was once suspended.
+> `credential_valid_from` can be used. Note that it should be set sufficiently far in the future, taking in account the
+> rounding which takes place to provide herd anonymity.
+> When using `credential_valid_from` for renewal, it should also be used when creating initial credential offers to
+> prevent leaking the information that this is a renewed batch or that the holder was once suspended.
 
 | Variable                               | Description                                                                                                                                             |
 |----------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -698,14 +755,13 @@ sequenceDiagram
     participant genIss as Generic Issuer
     participant busIss as Business Issuer
     participant stat@{ "type": "database", "alias": "Status Registry" }
-
-holder ->> genIss: call credential_endpoint
-genIss ->> genIss: Validate renewal request.<br>Reject when <br>BUSINESS_ISSUER_RENEWAL_API_ENDPOINT is not set<br>credential is revoked or<br>credential is suspended and ENABLE_SUSPENDED_RENEWAL=false
-genIss ->> busIss: Call BUSINESS_ISSUER_RENEWAL_API_ENDPOINT<br>with BUSINESS_ISSUER_RENEWAL_API_KEY_HEADER<br>and BUSINESS_ISSUER_RENEWAL_API_KEY_VALUE
-busIss ->> busIss: Decide on renewal
-busIss ->> genIss: Credential Data
-genIss -->> stat: (Only if Credential was already Suspended)<br>Suspend new Credentials
-genIss ->> holder: New credential batch
+    holder ->> genIss: call credential_endpoint
+    genIss ->> genIss: Validate renewal request.<br>Reject when <br>BUSINESS_ISSUER_RENEWAL_API_ENDPOINT is not set<br>credential is revoked or<br>credential is suspended and ENABLE_SUSPENDED_RENEWAL=false
+    genIss ->> busIss: Call BUSINESS_ISSUER_RENEWAL_API_ENDPOINT<br>with BUSINESS_ISSUER_RENEWAL_API_KEY_HEADER<br>and BUSINESS_ISSUER_RENEWAL_API_KEY_VALUE
+    busIss ->> busIss: Decide on renewal
+    busIss ->> genIss: Credential Data
+    genIss -->> stat: (Only if Credential was already Suspended)<br>Suspend new Credentials
+    genIss ->> holder: New credential batch
 ```
 
 ### Adding certificates to the image via the `certs` directory

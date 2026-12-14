@@ -1,4 +1,12 @@
 spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jws-algorithms:
+            - ES256
+            - ES512
+            - Ed25519
   jackson:
     # Jackson 3 (default in Spring Boot 4) requires explicit config to use no-args constructor + setters.
     # USE_PROPERTIES_BASED matches Jackson 2 default behavior, needed for Lombok @Data + @Builder DTOs.
@@ -73,10 +81,12 @@ management:
         application.nonce-lifetime-seconds,
         springdoc.swagger-ui.path,
         webhook.callback-interval,
+        webhook.auth.type,
         logging.expect-correlation-id,
         application.min-deferred-offer-interval-seconds,
         application.trusted-attestation-providers,
         application.enable-jwt-authentication,
+        application.dpop-resource-server-enabled,
         application.authentication-jwks,
         application.status-list.hsm.host,
         application.status-list.hsm.port,
@@ -261,6 +271,22 @@ application:
     - "identifier-reg.trust-infra.swiyu.admin.ch"
   signed-metadata-enabled: ${ENABLE_SIGNED_METADATA:true}
   automatic-status-list-synchronization-disabled: ${DISABLE_STATUS_LIST_SYNCHRONIZATION:false}
+  security:
+    management:
+      # Enforcing usage of OAuth server. If set to true, the OAuth Server still must be configured using
+      # SPRING_SECURITY_OAUTH2_RESOURCESERVER_... environment variables
+      oauth-resource-server-enabled: ${OAUTH_RESOURCE_SERVER_ENABLED:true}
+      # Allow DPoP-bound access tokens (RFC 9449) on the management API in addition to Bearer tokens.
+      # Requires the authorization server to issue DPoP-bound tokens (cnf.jkt claim, or cnf.jkt in the
+      # introspection response for opaque tokens). Defaults to false (Bearer only).
+      dpop-resource-server-enabled: ${DPOP_RESOURCE_SERVER_ENABLED:true}
+    monitoring:
+      oauth-resource-server-enabled: ${MONITORING_OAUTH_RESOURCE_SERVER_ENABLED:true}
+      dpop-resource-server-enabled: ${MONITORING_DPOP_RESOURCE_SERVER_ENABLED:true}
+      basic-auth:
+        enabled: ${MONITORING_BASIC_AUTH_ENABLED:false}
+        username: "${MONITORING_BASIC_AUTH_USERNAME:}"
+        password: "${MONITORING_BASIC_AUTH_PASSWORD:}"
 
 
 logging:
@@ -290,15 +316,17 @@ swiyu:
 
 webhook:
   callback-uri: "${WEBHOOK_CALLBACK_URI:}"
-  api-key-header: "${WEBHOOK_API_KEY_HEADER:}"
-  api-key-value: "${WEBHOOK_API_KEY_VALUE:}"
+  # Authorization of the outbound callbacks: NONE, BASIC or OAUTH2.
+  # Leave empty for backwards compatible inference (BASIC if an API key header is configured, else NONE).
+  auth:
+    type: "${WEBHOOK_AUTH_TYPE:}"
+    basic:
+      header: "${WEBHOOK_API_KEY_HEADER:}"
+      value: "${secret.webhook.api-key.value:${WEBHOOK_API_KEY_VALUE:}}"
+    oauth2:
+      # Id of the OAuth2 client registration configured with spring.security.oauth2.client.registration.<id>.*
+      registration-id: "${WEBHOOK_OAUTH2_REGISTRATION_ID:webhook}"
   callback-interval: ${WEBHOOK_INTERVAL:2000} # Every 2 seconds
-
-monitoring:
-  basic-auth:
-    enabled: ${MONITORING_BASIC_AUTH_ENABLED:false}
-    username: "${MONITORING_BASIC_AUTH_USERNAME:}"
-    password: "${MONITORING_BASIC_AUTH_PASSWORD:}"
 
 caching:
   public-key-cache-ttl-ms: ${PUBLIC_KEY_CACHE_TTL_MILLI:3600000} # 1 hour

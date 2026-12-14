@@ -1,6 +1,8 @@
 package ch.admin.bj.swiyu.issuer.infrastructure.security;
 
+import ch.admin.bj.swiyu.issuer.infrastructure.config.ManagementEndpointSecurityProperties;
 import ch.admin.bj.swiyu.issuer.infrastructure.config.MonitoringBasicAuthProperties;
+import ch.admin.bj.swiyu.issuer.infrastructure.config.MonitoringEndpointSecurityProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -17,11 +19,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(useDefaultFilters = false)
 @Import({WebSecurityConfig.class, MonitoringSecurityConfig.class})
-@EnableConfigurationProperties(MonitoringBasicAuthProperties.class)
+@EnableConfigurationProperties({
+        ManagementEndpointSecurityProperties.class,
+        MonitoringEndpointSecurityProperties.class,
+        MonitoringBasicAuthProperties.class
+})
 @TestPropertySource(properties = {
-        "monitoring.basic-auth.enabled=true",
-        "monitoring.basic-auth.username=prometheus-user",
-        "monitoring.basic-auth.password=correct-prometheus-password"
+        "application.security.monitoring.basic-auth.enabled=true",
+        "application.security.monitoring.basic-auth.username=prometheus-user",
+        "application.security.monitoring.basic-auth.password=correct-prometheus-password"
 })
 class MonitoringSecurityConfigTest {
 
@@ -34,6 +40,11 @@ class MonitoringSecurityConfigTest {
 
     @Autowired
     private MockMvc mvc;
+
+    private static String basicAuth(String username, String password) {
+        final String credentials = "%s:%s".formatted(username, password);
+        return "Basic " + Base64.getEncoder().encodeToString(credentials.getBytes(StandardCharsets.UTF_8));
+    }
 
     @Test
     void prometheus_whenBasicAuthMissing_thenUnauthorized() throws Exception {
@@ -61,10 +72,5 @@ class MonitoringSecurityConfigTest {
     void health_whenPrometheusBasicAuthEnabled_thenRequestPassesAuthorization() throws Exception {
         mvc.perform(get(HEALTH_ENDPOINT))
                 .andExpect(status().isNotFound());
-    }
-
-    private static String basicAuth(String username, String password) {
-        final String credentials = "%s:%s".formatted(username, password);
-        return "Basic " + Base64.getEncoder().encodeToString(credentials.getBytes(StandardCharsets.UTF_8));
     }
 }

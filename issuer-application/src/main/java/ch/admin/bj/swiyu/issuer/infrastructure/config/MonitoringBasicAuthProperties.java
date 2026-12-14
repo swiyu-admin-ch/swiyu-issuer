@@ -8,7 +8,7 @@ import org.springframework.util.StringUtils;
 
 @Getter
 @Setter
-@ConfigurationProperties("monitoring.basic-auth")
+@ConfigurationProperties("application.security.monitoring.basic-auth")
 public class MonitoringBasicAuthProperties {
     boolean enabled;
     String username;
@@ -18,10 +18,10 @@ public class MonitoringBasicAuthProperties {
     public void init() {
         if (enabled) {
             if (!StringUtils.hasLength(username)) {
-                throw new IllegalArgumentException("Property monitoring.basic-auth.username can't be empty if monitoring.basic-auth.enabled is set.");
+                throw new IllegalArgumentException("Property application.security.monitoring.basic-auth.username can't be empty if monitoring.basic-auth.enabled is set.");
             }
             if (!StringUtils.hasLength(password)) {
-                throw new IllegalArgumentException("Property monitoring.basic-auth.password can't be empty if monitoring.basic-auth.enabled is set.");
+                throw new IllegalArgumentException("Property application.security.monitoring.basic-auth.password can't be empty if monitoring.basic-auth.enabled is set.");
             }
         }
     }

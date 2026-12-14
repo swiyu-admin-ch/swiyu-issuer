@@ -34,6 +34,7 @@ import java.util.stream.Collectors;
  */
 @Getter
 @Slf4j
+@Deprecated(since = "5.3")
 public class JWTResolveRequestWrapper extends HttpServletRequestWrapper {
     private final SignedJWT jwt;
     private final String dataClaim;
