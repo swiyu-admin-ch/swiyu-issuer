@@ -66,6 +66,8 @@ application:
       dpop-resource-server-enabled: false
       oauth-resource-server-enabled: false
     monitoring:
+      dpop-resource-server-enabled: false
+      oauth-resource-server-enabled: false
       basic-auth:
         enabled: false
 swiyu:

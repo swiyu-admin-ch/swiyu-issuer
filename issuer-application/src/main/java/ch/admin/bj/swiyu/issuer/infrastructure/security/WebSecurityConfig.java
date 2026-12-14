@@ -38,8 +38,8 @@ public class WebSecurityConfig {
                 );
     }
 
-    private static HttpSecurity requireAuthorization(HttpSecurity http, String... paths) {
-        return http.securityMatchers(matchers -> matchers.requestMatchers(paths))
+    private static void requireAuthorization(HttpSecurity http, String... paths) {
+        http.securityMatchers(matchers -> matchers.requestMatchers(paths))
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(authorize -> authorize
                         .anyRequest().authenticated());
