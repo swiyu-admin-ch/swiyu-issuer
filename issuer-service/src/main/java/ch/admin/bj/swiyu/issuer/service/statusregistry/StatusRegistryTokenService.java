@@ -1,7 +1,6 @@
 package ch.admin.bj.swiyu.issuer.service.statusregistry;
 
 import ch.admin.bj.swiyu.issuer.common.config.SwiyuProperties;
-import ch.admin.bj.swiyu.issuer.common.exception.JsonException;
 import ch.admin.bj.swiyu.issuer.common.lock.GlobalLocksType;
 import ch.admin.bj.swiyu.issuer.domain.ecosystem.TokenApi;
 import ch.admin.bj.swiyu.issuer.domain.ecosystem.TokenSet;
@@ -13,6 +12,7 @@ import net.javacrumbs.shedlock.core.LockAssert;
 import net.javacrumbs.shedlock.core.LockConfiguration;
 import net.javacrumbs.shedlock.core.LockingTaskExecutor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
@@ -40,6 +40,10 @@ public class StatusRegistryTokenService {
      * same time do not refresh the token set twice.
      */
     private static final Duration TOKEN_REFRESH_LOCK_AT_LEAST = Duration.ofSeconds(1);
+    /**
+     * Pause between two attempts of a request that waits for a token refreshed by another request or instance.
+     */
+    private static final Duration TOKEN_REFRESH_RETRY_INTERVAL = Duration.ofMillis(200);
 
     private final SwiyuProperties swiyuProperties;
     private final TokenSetRepository tokenSetRepository;
@@ -96,18 +100,79 @@ public class StatusRegistryTokenService {
     }
 
     /**
-     * Forces a refresh of the token set and returns the new access token.
+     * Returns an access token to retry a request that the Status Registry rejected with the given access token.
+     * <p>
+     * If the stored access token differs from the rejected one, another request or instance has already refreshed the
+     * token set and the stored token is returned. Otherwise the token set is refreshed while holding the distributed
+     * token refresh lock. If another request or instance holds the lock, this method waits until a new token is stored
+     * or the lock becomes free, for at most {@code swiyu.status-registry.token-refresh-wait-timeout}.
+     * </p>
+     * <p>
+     * Runs without a transaction, so that every read sees the tokens stored by other instances and a refreshed token
+     * set is committed before the lock is released.
+     * </p>
      *
-     * @return New encoded access token
+     * @param rejectedAccessToken the access token the Status Registry rejected
+     * @return an access token that differs from the rejected one
+     * @throws StatusRegistryTokenRefreshException if the refresh fails or no new token is available in time
      */
-    @Transactional
-    public String forceRefreshAccessToken() {
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public String refreshAccessToken(String rejectedAccessToken) {
+        var waitTimeout = swiyuProperties.statusRegistry().tokenRefreshWaitTimeout();
+        var deadline = System.nanoTime() + waitTimeout.toNanos();
+        while (true) {
+            var storedToken = findAccessTokenOtherThan(rejectedAccessToken);
+            if (storedToken.isPresent()) {
+                log.debug("Retrying with the Status Registry access token refreshed by another request or instance.");
+                return storedToken.get();
+            }
+            var refreshedToken = refreshWithLock(rejectedAccessToken);
+            if (refreshedToken.isPresent()) {
+                return refreshedToken.get();
+            }
+            if (System.nanoTime() - deadline >= 0) {
+                throw new StatusRegistryTokenRefreshException(("No new Status Registry access token within %s, "
+                        + "the token refresh lock is held by another request or instance.").formatted(waitTimeout));
+            }
+            log.debug("Status Registry token refresh lock is held by another request or instance, "
+                    + "waiting for the new token.");
+            pauseBeforeNextAttempt();
+        }
+    }
+
+    /**
+     * Refreshes the token set if the refresh lock is free.
+     *
+     * @return the new access token, or empty if another request or instance holds the lock
+     */
+    private Optional<String> refreshWithLock(String rejectedAccessToken) {
+        LockingTaskExecutor.TaskResult<String> result;
         try {
-            return lockingTaskExecutor.executeWithLock(
-                    () -> requestNewTokenSet().getAccessToken(),
-                    newTokenRefreshLockConfiguration()).getResult();
+            result = lockingTaskExecutor.executeWithLock(
+                    () -> findAccessTokenOtherThan(rejectedAccessToken)
+                            .orElseGet(() -> requestNewTokenSet().getAccessToken()),
+                    newTokenRefreshLockConfiguration());
+        } catch (Error e) {
+            throw e;
         } catch (Throwable e) {
-            throw new JsonException("forceRefreshAccessToken failed", e);
+            throw new StatusRegistryTokenRefreshException("Failed to refresh the Status Registry access token.", e);
+        }
+        return result.wasExecuted() ? Optional.of(result.getResult()) : Optional.empty();
+    }
+
+    private Optional<String> findAccessTokenOtherThan(String rejectedAccessToken) {
+        return tokenSetRepository.findById(STATUS_REGISTRY)
+                .map(TokenSet::getAccessToken)
+                .filter(accessToken -> !accessToken.equals(rejectedAccessToken));
+    }
+
+    private static void pauseBeforeNextAttempt() {
+        try {
+            Thread.sleep(TOKEN_REFRESH_RETRY_INTERVAL);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new StatusRegistryTokenRefreshException(
+                    "Interrupted while waiting for a new Status Registry access token.", e);
         }
     }
 

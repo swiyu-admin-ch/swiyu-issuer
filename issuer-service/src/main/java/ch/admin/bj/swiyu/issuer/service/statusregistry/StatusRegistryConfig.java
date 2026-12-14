@@ -15,6 +15,8 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.support.RestClientAdapter;
 import org.springframework.web.reactive.function.client.ClientRequest;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.service.invoker.HttpServiceProxyFactory;
 import reactor.core.publisher.Mono;
@@ -66,16 +68,15 @@ public class StatusRegistryConfig {
         var reConfigured = webClient.mutate()
                 .filter((request, next) ->
                         Mono.defer(() -> Mono.justOrEmpty(statusRegistryTokenService.getAccessToken()))
-                                .flatMap(token -> next.exchange(withBearer(request, token)))
-                                .flatMap(response -> {
-                                    if (response.statusCode() == HttpStatusCode.valueOf(401)) {
-                                        log.debug("Token expired - retrying after refresh");
-                                        return Mono.fromCallable(statusRegistryTokenService::forceRefreshAccessToken)
-                                                .subscribeOn(Schedulers.boundedElastic())
-                                                .flatMap(newToken -> next.exchange(withBearer(request, newToken)));
-                                    }
-                                    return Mono.just(response);
-                                })
+                                .flatMap(token -> next.exchange(withBearer(request, token))
+                                        .flatMap(response -> {
+                                            if (response.statusCode() == HttpStatusCode.valueOf(401)) {
+                                                log.debug("Token expired - retrying after refresh");
+                                                return retryWithRefreshedToken(request, next, response, token,
+                                                        statusRegistryTokenService);
+                                            }
+                                            return Mono.just(response);
+                                        }))
                 )
                 .build();
 
@@ -92,6 +93,19 @@ public class StatusRegistryConfig {
     @Bean
     public StatusB2BV2Api statusBusinessV2Api(ApiClient statusRegistryApiClient) {
         return new StatusB2BV2Api(statusRegistryApiClient);
+    }
+
+    /**
+     * Retries a request rejected with {@code 401} with a token that replaces the rejected one. The refresh may wait for
+     * another request or instance, so it runs on a thread that is allowed to block.
+     */
+    private Mono<ClientResponse> retryWithRefreshedToken(ClientRequest request, ExchangeFunction next,
+                                                         ClientResponse rejectedResponse, String rejectedToken,
+                                                         StatusRegistryTokenService statusRegistryTokenService) {
+        return rejectedResponse.releaseBody()
+                .then(Mono.fromCallable(() -> statusRegistryTokenService.refreshAccessToken(rejectedToken))
+                        .subscribeOn(Schedulers.boundedElastic()))
+                .flatMap(newToken -> next.exchange(withBearer(request, newToken)));
     }
 
     private ClientRequest withBearer(ClientRequest request, String token) {

@@ -22,6 +22,8 @@ public record SwiyuProperties(
      *
      * @param tokenRefreshLockAtMost  how long the distributed token refresh lock is held at most, so that the lock
      *                                of an instance that died while refreshing expires after this time
+     * @param tokenRefreshWaitTimeout how long a request rejected by the Status Registry waits for a token refreshed
+     *                                by another request or instance before it fails
      */
     public record RegistryProperties(
             @NotNull URL apiUrl,
@@ -33,7 +35,8 @@ public record SwiyuProperties(
             @NotNull Boolean enableRefreshTokenFlow,
             @NotEmpty @NotNull String customerKey,
             @NotEmpty @NotNull String customerSecret,
-            @DefaultValue("PT2M") Duration tokenRefreshLockAtMost) {
+            @DefaultValue("PT2M") Duration tokenRefreshLockAtMost,
+            @DefaultValue("PT30S") Duration tokenRefreshWaitTimeout) {
     }
 
     /**

@@ -129,7 +129,7 @@ class BlackboxIT {
 
         doReturn("invalidAccessToken").doReturn("refreshedAccessToken")
                 .when(statusRegistryTokenService).getAccessToken();
-        doReturn("refreshedAccessToken").when(statusRegistryTokenService).forceRefreshAccessToken();
+        doReturn("refreshedAccessToken").when(statusRegistryTokenService).refreshAccessToken("invalidAccessToken");
 
         mockServerClient
                 .when(

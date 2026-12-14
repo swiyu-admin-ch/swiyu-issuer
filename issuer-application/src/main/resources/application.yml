@@ -280,6 +280,8 @@ swiyu:
     token-refresh-interval: "PT12H"
     # Time after which the token refresh lock of an instance that died while refreshing expires
     token-refresh-lock-at-most: ${SWIYU_STATUS_REGISTRY_TOKEN_REFRESH_LOCK_AT_MOST:PT2M}
+    # How long a request rejected with 401 waits for a token refreshed by another request or instance
+    token-refresh-wait-timeout: ${SWIYU_STATUS_REGISTRY_TOKEN_REFRESH_WAIT_TIMEOUT:PT30S}
   # Optional: Trust Registry sidechannel API for fetching Trust Statements (idTS, piaTS).
   # If not set, trust statement caching is disabled.
   trust-registry:
