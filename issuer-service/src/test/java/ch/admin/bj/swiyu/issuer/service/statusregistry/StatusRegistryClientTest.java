@@ -29,6 +29,7 @@ import reactor.core.publisher.Mono;
 
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
@@ -94,7 +95,8 @@ class StatusRegistryClientTest {
         tokenDomainService = Mockito.mock(StatusRegistryTokenService.class);
         when(tokenDomainService.getAccessToken()).thenReturn("access-token");
 
-        client = new StatusRegistryClient(statusBusinessApi, statusBusinessV2Api, swiyuProperties, rewriteProperties, applicationProperties);
+        client = new StatusRegistryClient(statusBusinessApi, statusBusinessV2Api, swiyuProperties, rewriteProperties,
+                applicationProperties, new StatusRegistryUploadLimiter(1, Duration.ofSeconds(1)));
     }
 
     @Test
@@ -287,6 +289,18 @@ class StatusRegistryClientTest {
         doThrow(new RuntimeException("boom")).when(statusBusinessV2Api).updateStatusListEntry(any(), any(), any());
 
         assertThrows(UpdateStatusListException.class, () -> client.updateStatusListEntry(list, jwt));
+    }
+
+    @Test
+    void updateStatusListEntry_noFreeUploadSlot_throwsUpdateStatusListExceptionWithoutUploading() {
+        var uploadLimiter = Mockito.mock(StatusRegistryUploadLimiter.class);
+        doThrow(new UpdateStatusListException("no free upload slot")).when(uploadLimiter).runWithSlot(any());
+        var limitedClient = new StatusRegistryClient(statusBusinessApi, statusBusinessV2Api, swiyuProperties,
+                rewriteProperties, applicationProperties, uploadLimiter);
+        var list = statusList();
+
+        assertThrows(UpdateStatusListException.class, () -> limitedClient.updateStatusListEntry(list, "jwt"));
+        verify(statusBusinessV2Api, never()).updateStatusListEntry(any(), any(), any());
     }
 
     @Test

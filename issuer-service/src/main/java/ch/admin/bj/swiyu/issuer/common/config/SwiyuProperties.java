@@ -24,6 +24,8 @@ public record SwiyuProperties(
      *                                of an instance that died while refreshing expires after this time
      * @param tokenRefreshWaitTimeout how long a request rejected by the Status Registry waits for a token refreshed
      *                                by another request or instance before it fails
+     * @param uploadSlotWaitTimeout   how long an upload to the Status Registry waits for a free upload slot before
+     *                                it fails
      */
     public record RegistryProperties(
             @NotNull URL apiUrl,
@@ -36,7 +38,8 @@ public record SwiyuProperties(
             @NotEmpty @NotNull String customerKey,
             @NotEmpty @NotNull String customerSecret,
             @DefaultValue("PT2M") Duration tokenRefreshLockAtMost,
-            @DefaultValue("PT30S") Duration tokenRefreshWaitTimeout) {
+            @DefaultValue("PT30S") Duration tokenRefreshWaitTimeout,
+            @DefaultValue("PT10S") Duration uploadSlotWaitTimeout) {
     }
 
     /**

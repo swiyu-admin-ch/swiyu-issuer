@@ -8,8 +8,10 @@ import ch.admin.bj.swiyu.issuer.common.config.ApplicationProperties;
 import ch.admin.bj.swiyu.issuer.common.config.SwiyuProperties;
 import ch.admin.bj.swiyu.issuer.common.config.UrlRewriteProperties;
 import ch.admin.bj.swiyu.issuer.service.statusregistry.StatusRegistryClient;
+import ch.admin.bj.swiyu.issuer.service.statusregistry.StatusRegistryUploadLimiter;
 
 import java.net.URI;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -52,6 +54,7 @@ final class StatusRegistryDataConsumerPactSupport {
                 new StatusB2BV2Api(apiClient),
                 mock(SwiyuProperties.class),
                 urlRewriteProperties,
-                applicationProperties);
+                applicationProperties,
+                new StatusRegistryUploadLimiter(1, Duration.ofSeconds(10)));
     }
 }

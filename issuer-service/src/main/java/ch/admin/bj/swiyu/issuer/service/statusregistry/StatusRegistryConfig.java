@@ -22,6 +22,8 @@ import org.springframework.web.service.invoker.HttpServiceProxyFactory;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
+import javax.sql.DataSource;
+
 /**
  * Provides api clients for the swiyu ecosystem status registry to the
  * application.
@@ -83,6 +85,18 @@ public class StatusRegistryConfig {
         var client = new ApiClient(reConfigured);
         client.setBasePath(swiyuProperties.statusRegistry().apiUrl().toExternalForm());
         return client;
+    }
+
+    /**
+     * Limits concurrent status list uploads to half of the database connection pool, see
+     * {@link StatusRegistryUploadLimiter}.
+     */
+    @Bean
+    public StatusRegistryUploadLimiter statusRegistryUploadLimiter(DataSource dataSource) {
+        var maxConcurrentUploads = StatusRegistryUploadLimiter.halfOfConnectionPool(dataSource);
+        log.info("Allowing at most {} concurrent status list uploads to the status registry", maxConcurrentUploads);
+        return new StatusRegistryUploadLimiter(maxConcurrentUploads,
+                swiyuProperties.statusRegistry().uploadSlotWaitTimeout());
     }
 
     @Bean

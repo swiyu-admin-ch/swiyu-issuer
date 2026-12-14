@@ -37,6 +37,7 @@ public class StatusRegistryClient {
     private final SwiyuProperties swiyuProperties;
     private final UrlRewriteProperties urlRewriteProperties;
     private final ApplicationProperties applicationProperties;
+    private final StatusRegistryUploadLimiter uploadLimiter;
 
     /**
      * Both generated API classes (v1 and v2) share the same {@link ApiClient} instance,
@@ -85,7 +86,22 @@ public class StatusRegistryClient {
         }
     }
 
+    /**
+     * Uploads the given status list JWT to the Status Registry entry of the status list.
+     * <p>
+     * The upload waits for a free upload slot first, see {@link StatusRegistryUploadLimiter}.
+     * </p>
+     *
+     * @param target        the status list whose registry entry is updated
+     * @param statusListJWT the signed status list JWT
+     * @throws UpdateStatusListException if no upload slot becomes free in time or the upload fails
+     * @throws ConfigurationException    if the registry rejects the upload as unauthorized or forbidden
+     */
     public void updateStatusListEntry(StatusList target, String statusListJWT) {
+        uploadLimiter.runWithSlot(() -> uploadStatusListEntry(target, statusListJWT));
+    }
+
+    private void uploadStatusListEntry(StatusList target, String statusListJWT) {
 
         try {
             log.debug("Updating status list entry {} for business partner id {} on {}", target.getUri(),

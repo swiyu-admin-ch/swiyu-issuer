@@ -9,8 +9,10 @@ import ch.admin.bj.swiyu.issuer.common.config.SwiyuProperties;
 import ch.admin.bj.swiyu.issuer.common.config.UrlRewriteProperties;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.StatusList;
 import ch.admin.bj.swiyu.issuer.service.statusregistry.StatusRegistryClient;
+import ch.admin.bj.swiyu.issuer.service.statusregistry.StatusRegistryUploadLimiter;
 import org.testcontainers.shaded.org.yaml.snakeyaml.util.Tuple;
 
+import java.time.Duration;
 import java.util.UUID;
 
 import static org.mockito.Mockito.mock;
@@ -65,7 +67,8 @@ final class StatusBusinessConsumerPactSupport {
                 statusApis._2(),
                 swiyuProperties,
                 mock(UrlRewriteProperties.class),
-                mock(ApplicationProperties.class));
+                mock(ApplicationProperties.class),
+                new StatusRegistryUploadLimiter(1, Duration.ofSeconds(10)));
     }
 
     static StatusList statusList() {

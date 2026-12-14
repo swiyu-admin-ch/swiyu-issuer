@@ -282,6 +282,8 @@ swiyu:
     token-refresh-lock-at-most: ${SWIYU_STATUS_REGISTRY_TOKEN_REFRESH_LOCK_AT_MOST:PT2M}
     # How long a request rejected with 401 waits for a token refreshed by another request or instance
     token-refresh-wait-timeout: ${SWIYU_STATUS_REGISTRY_TOKEN_REFRESH_WAIT_TIMEOUT:PT30S}
+    # How long a status list upload waits for a free upload slot (at most half of the DB connection pool)
+    upload-slot-wait-timeout: ${SWIYU_STATUS_REGISTRY_UPLOAD_SLOT_WAIT_TIMEOUT:PT10S}
   # Optional: Trust Registry sidechannel API for fetching Trust Statements (idTS, piaTS).
   # If not set, trust statement caching is disabled.
   trust-registry:
