@@ -622,6 +622,16 @@ It is possible to configure a Webhook Callback endpoint, optionally secured by A
 callback events will be retried until successful, to guarantee an at-least-once delivery.
 Failed deliveries will create error logs and be retried in the next interval.
 
+Pending events are sent oldest first, each one in its own database transaction. If the endpoint cannot be reached (for
+example connection refused or timed out), the current round stops at that event, and it is retried together with the
+events behind it in the next interval, so that they do not overtake it. Events the endpoint answers with an error
+status are retried in the next interval without holding back the events behind them.
+
+> [!IMPORTANT]
+> As delivery is at-least-once, the same event can be delivered more than once, for example if an instance stops or
+> loses its database connection right after sending it. Receivers must handle duplicates; a repeated event has the same
+> `subject_id`, `event_type`, `event` and `timestamp`.
+
 | Variable               | Description                                                                                                                                                                             |
 |------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | WEBHOOK_CALLBACK_URI   | Full URI of the REST endpoint where webhooks shall be sent to. No Callback events will be created if not set.                                                                           |

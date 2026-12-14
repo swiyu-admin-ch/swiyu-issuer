@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Send each webhook callback event in its own short transaction instead of holding one transaction for the whole
+  batch, oldest event first. A round now stops at the first event the endpoint cannot be reached for, so later events
+  do not overtake it. A crashed or frozen instance no longer blocks or resends the whole batch; callbacks remain
+  at-least-once, so receivers must still handle duplicates (#1589).
+
 
 ## [5.2.2] - 2026-12-15
 
