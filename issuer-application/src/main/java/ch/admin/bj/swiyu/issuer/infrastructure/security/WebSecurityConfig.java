@@ -1,7 +1,7 @@
 package ch.admin.bj.swiyu.issuer.infrastructure.security;
 
-import ch.admin.bj.swiyu.issuer.infrastructure.config.ManagementEndpointSecurityProperties;
 import ch.admin.bj.swiyu.issuer.common.exception.ConfigurationException;
+import ch.admin.bj.swiyu.issuer.infrastructure.config.ManagementEndpointSecurityProperties;
 import ch.admin.bj.swiyu.issuer.infrastructure.config.MonitoringEndpointSecurityProperties;
 import io.micrometer.common.util.StringUtils;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +14,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.annotation.web.configurers.oauth2.server.resource.OAuth2ResourceServerConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
@@ -34,15 +35,11 @@ public class WebSecurityConfig {
                 // Define authorization rules for different endpoints
                 .authorizeHttpRequests(authorize -> authorize
                         // Allow public access to all endpoints as auth is handled via filter
-                        .anyRequest().permitAll()
-                );
+                        .anyRequest().permitAll());
     }
 
     private static void requireAuthorization(HttpSecurity http, String... paths) {
-        http.securityMatchers(matchers -> matchers.requestMatchers(paths))
-                .csrf(AbstractHttpConfigurer::disable)
-                .authorizeHttpRequests(authorize -> authorize
-                        .anyRequest().authenticated());
+        http.securityMatchers(matchers -> matchers.requestMatchers(paths)).csrf(AbstractHttpConfigurer::disable).authorizeHttpRequests(authorize -> authorize.anyRequest().authenticated());
     }
 
 
@@ -60,21 +57,8 @@ public class WebSecurityConfig {
             return allowAccessTo(http, "/actuator/**").build();
         }
         requireAuthorization(http, "/actuator/**");
-        if (hasOAuthJwtProperty()) {
-            http.oauth2ResourceServer(oauth2 -> {
-                oauth2.jwt(Customizer.withDefaults());
-                if (monitoringEndpointSecurityProperties.isDpopResourceServerEnabled()) {
-                    oauth2.dPoP(Customizer.withDefaults());
-                }
-            });
-        } else if (hasOAuthOpaqueTokenProperty()) {
-            http.oauth2ResourceServer(oauth2 -> {
-                oauth2.opaqueToken(Customizer.withDefaults());
-                if (monitoringEndpointSecurityProperties.isDpopResourceServerEnabled()) {
-                    oauth2.dPoP(Customizer.withDefaults());
-                }
-            });
-        }
+        boolean dpopResourceServerEnabled = monitoringEndpointSecurityProperties.isDpopResourceServerEnabled();
+        addOAuthAuthorization(http, dpopResourceServerEnabled);
         return http.build();
     }
 
@@ -87,29 +71,10 @@ public class WebSecurityConfig {
         requireAuthorization(http, "/management/**");
 
         if (managementEndpointSecurityProperties.isOauthResourceServerEnabled()) {
-            if (hasOAuthJwtProperty()) {
-                http.oauth2ResourceServer(oauth2 -> {
-                    oauth2.jwt(Customizer.withDefaults());
-                    if (managementEndpointSecurityProperties.isDpopResourceServerEnabled()) {
-                        oauth2.dPoP(Customizer.withDefaults());
-                    }
-                });
-            } else if (hasOAuthOpaqueTokenProperty()) {
-                http.oauth2ResourceServer(oauth2 -> {
-                    oauth2.opaqueToken(Customizer.withDefaults());
-                    if (managementEndpointSecurityProperties.isDpopResourceServerEnabled()) {
-                        oauth2.dPoP(Customizer.withDefaults());
-                    }
-                });
-            } else {
-                throw new ConfigurationException("Missing OAuth configuration");
-            }
+            boolean dpopResourceServerEnabled = managementEndpointSecurityProperties.isDpopResourceServerEnabled();
+            addOAuthAuthorization(http, dpopResourceServerEnabled);
         }
         return http.build();
-    }
-
-    private boolean hasAnyOAuthProperty() {
-        return hasOAuthJwtProperty() || hasOAuthOpaqueTokenProperty();
     }
 
     /**
@@ -117,9 +82,7 @@ public class WebSecurityConfig {
      */
     public boolean hasOAuthJwtProperty() {
         var jwtProperties = oAuth2ResourceServerProperties.getJwt();
-        return StringUtils.isNotEmpty(jwtProperties.getIssuerUri())
-                || StringUtils.isNotEmpty(jwtProperties.getJwkSetUri())
-                || jwtProperties.getPublicKeyLocation() != null;
+        return StringUtils.isNotEmpty(jwtProperties.getIssuerUri()) || StringUtils.isNotEmpty(jwtProperties.getJwkSetUri()) || jwtProperties.getPublicKeyLocation() != null;
     }
 
     /**
@@ -127,8 +90,32 @@ public class WebSecurityConfig {
      */
     public boolean hasOAuthOpaqueTokenProperty() {
         var opaqueProperties = oAuth2ResourceServerProperties.getOpaquetoken();
-        return StringUtils.isNotEmpty(opaqueProperties.getIntrospectionUri())
-                && StringUtils.isNotEmpty(opaqueProperties.getClientId())
-                && StringUtils.isNotEmpty(opaqueProperties.getClientSecret());
+        return StringUtils.isNotEmpty(opaqueProperties.getIntrospectionUri()) && StringUtils.isNotEmpty(opaqueProperties.getClientId()) && StringUtils.isNotEmpty(opaqueProperties.getClientSecret());
+    }
+
+    private void addOptionalDPoP(boolean dpopEnabled, OAuth2ResourceServerConfigurer<HttpSecurity> oauth2) {
+        if (dpopEnabled) {
+            oauth2.dPoP(Customizer.withDefaults());
+        }
+    }
+
+    private boolean hasAnyOAuthProperty() {
+        return hasOAuthJwtProperty() || hasOAuthOpaqueTokenProperty();
+    }
+
+    private void addOAuthAuthorization(HttpSecurity http, boolean dpopResourceServerEnabled) {
+        if (hasOAuthJwtProperty()) {
+            http.oauth2ResourceServer(oauth2 -> {
+                oauth2.jwt(Customizer.withDefaults());
+                addOptionalDPoP(dpopResourceServerEnabled, oauth2);
+            });
+        } else if (hasOAuthOpaqueTokenProperty()) {
+            http.oauth2ResourceServer(oauth2 -> {
+                oauth2.opaqueToken(Customizer.withDefaults());
+                addOptionalDPoP(dpopResourceServerEnabled, oauth2);
+            });
+        } else {
+            throw new ConfigurationException("Missing OAuth configuration");
+        }
     }
 }
