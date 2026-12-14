@@ -275,16 +275,14 @@ application:
     management:
       # Enforcing usage of OAuth server. If set to true, the OAuth Server still must be configured using
       # SPRING_SECURITY_OAUTH2_RESOURCESERVER_... environment variables
-      # TODO (BREAKING for issuers who did not configure OAuth) EIDOMNI-1679 - set default to true
-      oauth-resource-server-enabled: ${OAUTH_RESOURCE_SERVER_ENABLED:false}
+      oauth-resource-server-enabled: ${OAUTH_RESOURCE_SERVER_ENABLED:true}
       # Allow DPoP-bound access tokens (RFC 9449) on the management API in addition to Bearer tokens.
       # Requires the authorization server to issue DPoP-bound tokens (cnf.jkt claim, or cnf.jkt in the
       # introspection response for opaque tokens). Defaults to false (Bearer only).
-      # TODO (BREAKING for issuers who did not configure DPoP) EIDOMNI-1679 - set default to true
-      dpop-resource-server-enabled: ${DPOP_RESOURCE_SERVER_ENABLED:false}
+      dpop-resource-server-enabled: ${DPOP_RESOURCE_SERVER_ENABLED:true}
     monitoring:
-      oauth-resource-server-enabled: ${MONITORING_OAUTH_RESOURCE_SERVER_ENABLED:false}
-      dpop-resource-server-enabled: ${MONITORING_DPOP_RESOURCE_SERVER_ENABLED:false}
+      oauth-resource-server-enabled: ${MONITORING_OAUTH_RESOURCE_SERVER_ENABLED:true}
+      dpop-resource-server-enabled: ${MONITORING_DPOP_RESOURCE_SERVER_ENABLED:true}
       basic-auth:
         enabled: ${MONITORING_BASIC_AUTH_ENABLED:false}
         username: "${MONITORING_BASIC_AUTH_USERNAME:}"

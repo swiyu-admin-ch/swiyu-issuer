@@ -362,12 +362,14 @@ excludes attackers being able to send crafted payloads to these management endpo
 these endpoints, they must have completely taken over the business component and can already do everything.
 
 Management Endpoints can be secured as OAuth2 Resource Server using Spring Security, if required. The generic component
-leaves user management to the business component.
+leaves user management and multi-tenancy concerns to the business component.
 
 For more details see the
 official [spring security documentation](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/index.html).
 
-Security options can be controlled using following options
+Security options can be controlled using following options.
+Note that by default OAuth is active to prevent accidentally exposing unprotected endpoints.
+If not providing any of the SPRING_SECURITY_OAUTH2_RESOURCESERVER_... configurations the service will not start.
 
 | Variable                      | Description                                                                                     |
 |-------------------------------|-------------------------------------------------------------------------------------------------|
@@ -427,7 +429,7 @@ set the environment variables with the allowed public key as a JSON Web Key Set
 
 | Variable                  | Description                                                                                                                                                                                                                     |
 |:--------------------------|:--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| ENABLE_JWT_AUTH           | Enables the requirement of writing calls to the issuer service to be signed JWT                                                                                                                                                 |
+| ENABLE_JWT_AUTH           | Enables the requirement of writing calls to the issuer service to be signed JWT (Deprecated)                                                                                                                                    |
 | JWKS_ALLOWLIST (Optional) | When ENABLE_JWT_AUTH is set to true with this property the public keys authorized to perform a writing call can be set as a Json Web Key set according to [RFC7517](https://datatracker.ietf.org/doc/html/rfc7517#appendix-A.1) |
 
 ```
@@ -574,6 +576,9 @@ In our deployment we can set the value by adding in the environment variable
 >
 >
 >
+>
+>
+>
 > the [OpenID4VCI specification](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0-ID1.html#section-11.2.3)
 
 | Config path                                                                   | Allowed values                                                              | Required | Comment                                     |
@@ -654,25 +659,25 @@ It is possible to configure a Webhook Callback endpoint, optionally secured by A
 callback events will be retried until successful, to guarantee an at-least-once delivery.
 Failed deliveries will create error logs and be retried in the next interval.
 
-| Variable                        | Description                                                                                                                                                                             |
-|---------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| WEBHOOK_CALLBACK_URI            | Full URI of the REST endpoint where webhooks shall be sent to. No Callback events will be created if not set.                                                                           |
-| WEBHOOK_AUTH_TYPE               | (Optional) Authorization mode for the callbacks: `NONE`, `BASIC` or `OAUTH2`. If not set, `BASIC` is inferred when an API key header is configured, otherwise `NONE`.                    |
-| WEBHOOK_API_KEY_HEADER          | (Optional, `BASIC` mode) API key header, if the callback uri has a api key for protection. Will be used as HTTP header key.                                                             |
-| WEBHOOK_API_KEY_VALUE           | (Optional, Required if WEBHOOK_API_KEY_HEADER is set, `BASIC` mode) The API key used.                                                                                                   |
-| WEBHOOK_OAUTH2_REGISTRATION_ID  | (Optional, `OAUTH2` mode) Id of the Spring OAuth2 client registration used to obtain the access token. Defaults to `webhook`.                                                           |
-| WEBHOOK_INTERVAL                | How often the collected events are sent. Value interpreted as milliseconds if given a plain integer or an [ISO 8601 duration format](https://en.wikipedia.org/wiki/ISO_8601#Durations). |
+| Variable                       | Description                                                                                                                                                                             |
+|--------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| WEBHOOK_CALLBACK_URI           | Full URI of the REST endpoint where webhooks shall be sent to. No Callback events will be created if not set.                                                                           |
+| WEBHOOK_AUTH_TYPE              | (Optional) Authorization mode for the callbacks: `NONE`, `BASIC` or `OAUTH2`. If not set, `BASIC` is inferred when an API key header is configured, otherwise `NONE`.                   |
+| WEBHOOK_API_KEY_HEADER         | (Optional, `BASIC` mode) API key header, if the callback uri has a api key for protection. Will be used as HTTP header key.                                                             |
+| WEBHOOK_API_KEY_VALUE          | (Optional, Required if WEBHOOK_API_KEY_HEADER is set, `BASIC` mode) The API key used.                                                                                                   |
+| WEBHOOK_OAUTH2_REGISTRATION_ID | (Optional, `OAUTH2` mode) Id of the Spring OAuth2 client registration used to obtain the access token. Defaults to `webhook`.                                                           |
+| WEBHOOK_INTERVAL               | How often the collected events are sent. Value interpreted as milliseconds if given a plain integer or an [ISO 8601 duration format](https://en.wikipedia.org/wiki/ISO_8601#Durations). |
 
 In `OAUTH2` mode the callback is sent with `Authorization: Bearer <access-token>` obtained via the OAuth2
 `client_credentials` grant. The OAuth2 client is configured with the standard Spring Boot properties, e.g.:
 
-| Variable                                                              | Description                                    |
-|-----------------------------------------------------------------------|------------------------------------------------|
-| SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_WEBHOOK_CLIENTID           | OAuth2 client id                               |
-| SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_WEBHOOK_CLIENTSECRET       | OAuth2 client secret                           |
+| Variable                                                                      | Description                                 |
+|-------------------------------------------------------------------------------|---------------------------------------------|
+| SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_WEBHOOK_CLIENTID                   | OAuth2 client id                            |
+| SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_WEBHOOK_CLIENTSECRET               | OAuth2 client secret                        |
 | SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_WEBHOOK_CLIENTAUTHENTICATIONMETHOD | Optional, defaults to `client_secret_basic` |
-| SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_WEBHOOK_AUTHORIZATIONGRANTTYPE | Must be `client_credentials`               |
-| SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_WEBHOOK_TOKENURI               | Token endpoint of the authorization server     |
+| SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_WEBHOOK_AUTHORIZATIONGRANTTYPE     | Must be `client_credentials`                |
+| SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_WEBHOOK_TOKENURI                       | Token endpoint of the authorization server  |
 
 The access token is cached and re-requested when it expires. When the receiver answers with `401 Unauthorized`
 the cached token is discarded and the callback is retried once with a fresh token.

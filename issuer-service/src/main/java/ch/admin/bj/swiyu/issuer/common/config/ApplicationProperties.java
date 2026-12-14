@@ -54,6 +54,7 @@ public class ApplicationProperties {
      * writing message bodies to be encoded as JWT
      */
     @NotNull
+    @Deprecated(since = "5.3")
     private boolean enableJwtAuthentication;
 
     /**

@@ -17,6 +17,7 @@ import java.io.IOException;
  */
 @Slf4j
 @AllArgsConstructor
+@Deprecated(since = "5.3")
 public class JWTFilter implements Filter {
 
     private final ApplicationProperties config;
