@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Add database indexes for the lookups of credential offers by pre-authorized code and management id, and of
+  credential management entries by access token, refresh token and metadata tenant id. Without them, request latency
+  grows with the table size. The migration blocks writes on these tables while it runs, so time it on a copy of large
+  production databases first (#1589).
+
 
 ## [5.2.2] - 2026-12-15
 
