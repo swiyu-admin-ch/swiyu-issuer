@@ -83,6 +83,7 @@ management:
         application.status-list.status-list-cache-time,
         application.status-list.status-list-expiration-time,
         application.offer-expiration-interval,
+        application.database.idle-in-transaction-timeout,
         application.openid-file,
         application.metadata-file,
         application.accepted-registry-hosts,
@@ -260,6 +261,10 @@ application:
   accepted-registry-hosts: ${ACCEPTED_REGISTRY_HOSTS:trust-reg.trust-infra.swiyu.admin.ch,status-reg.trust-infra.swiyu.admin.ch,identifier-reg.trust-infra.swiyu.admin.ch}
   signed-metadata-enabled: ${ENABLE_SIGNED_METADATA:true}
   automatic-status-list-synchronization-disabled: ${DISABLE_STATUS_LIST_SYNCHRONIZATION:false}
+  database:
+    # PostgreSQL ends sessions that stay idle inside a transaction for longer than this (idle_in_transaction_session_timeout),
+    # releasing the row locks of a frozen instance. Must exceed the longest pause inside a transaction, 0 disables it.
+    idle-in-transaction-timeout: ${DB_IDLE_IN_TRANSACTION_TIMEOUT:120s}
 
 
 logging:

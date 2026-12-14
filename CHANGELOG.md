@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add `ACCEPTED_REGISTRY_HOSTS` environment variable to override `application.accepted-registry-hosts`
   with a comma-separated list (replaces the whole list; the default is the production swiyu registry hosts).
+- `DB_IDLE_IN_TRANSACTION_TIMEOUT` (default `120s`) sets PostgreSQL's `idle_in_transaction_session_timeout` on every
+  pooled database connection, so that the row locks of a frozen instance are released. The value must exceed the
+  longest transaction. A configured `SPRING_DATASOURCE_HIKARI_CONNECTIONINITSQL` keeps working and runs
+  afterwards (#1589).
 
 ### Changed
 

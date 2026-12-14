@@ -283,12 +283,25 @@ The Generic Issuer service is configured using environment variables.
 
 #### DB Connection
 
-| Variable           | Description                                        |
-|:-------------------|:---------------------------------------------------|
-| POSTGRES_USER      | Username to connect to the Issuer service Database |
-| POSTGRES_PASSWORD  | Password to connect to the Issuer service Database |
-| POSTGRES_JDBC      | JDBC Connection string to the shared DB            |
-| POSTGRES_DB_SCHEMA | Database Schema to be used, default is `public`    |
+| Variable                       | Description                                                                                                                                                                                                                                                                                                                                                                |
+|:-------------------------------|:---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| POSTGRES_USER                  | Username to connect to the Issuer service Database                                                                                                                                                                                                                                                                                                                         |
+| POSTGRES_PASSWORD              | Password to connect to the Issuer service Database                                                                                                                                                                                                                                                                                                                         |
+| POSTGRES_JDBC                  | JDBC Connection string to the shared DB                                                                                                                                                                                                                                                                                                                                    |
+| POSTGRES_DB_SCHEMA             | Database Schema to be used, default is `public`                                                                                                                                                                                                                                                                                                                            |
+| DB_IDLE_IN_TRANSACTION_TIMEOUT | Time a database connection may stay idle inside an open transaction before PostgreSQL ends the session and releases its locks (`idle_in_transaction_session_timeout`), for example those of a frozen instance. Accepts values like `120s` or `2m`; plain numbers are seconds and `0` disables the timeout. Must exceed the longest transaction, see below. Default: `120s` |
+
+> [!IMPORTANT]
+> `DB_IDLE_IN_TRANSACTION_TIMEOUT` must exceed the longest pause inside a transaction, otherwise PostgreSQL aborts
+> regular requests. Some transactions wait for HTTP calls, for example sending a webhook callback, publishing a status
+> list to the status registry (which may first refresh the registry token) or the renewal request to the business
+> issuer. Each call can take as long as the HTTP client timeouts allow (`SPRING_HTTP_CLIENTS_CONNECTTIMEOUT`, default
+> 10 s, and `SPRING_HTTP_CLIENTS_READTIMEOUT`, default 30 s), so with the defaults such a transaction can last more than
+> a minute. Increase the value if you raise these timeouts.
+>
+> The timeout is set through the connection init SQL of the connection pool and overrides a value configured on the
+> database server or role. A `SPRING_DATASOURCE_HIKARI_CONNECTIONINITSQL` you configure yourself still runs afterwards
+> and can override it.
 
 #### Verifiable Credential Issuing
 

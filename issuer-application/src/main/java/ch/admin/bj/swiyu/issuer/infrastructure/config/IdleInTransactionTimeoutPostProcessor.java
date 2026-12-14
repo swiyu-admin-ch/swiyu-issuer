@@ -1,0 +1,54 @@
+package ch.admin.bj.swiyu.issuer.infrastructure.config;
+
+import com.zaxxer.hikari.HikariDataSource;
+import jakarta.annotation.Nullable;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
+
+import java.time.Duration;
+
+/**
+ * Sets {@code idle_in_transaction_session_timeout} on every connection of the Hikari pool, so that PostgreSQL ends
+ * the session of an instance that stays idle inside a transaction, for example because it froze, and releases its
+ * row locks. Without it, such locks are held until the connection is closed by other means.
+ * <p>
+ * The setting is prepended to the connection init SQL. An init SQL configured by the operator
+ * ({@code spring.datasource.hikari.connection-init-sql}) is kept and runs afterwards, so it can still override the
+ * timeout.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class IdleInTransactionTimeoutPostProcessor implements BeanPostProcessor {
+
+    private final ObjectProvider<DatabaseSessionProperties> databaseSessionProperties;
+
+    @Override
+    @SuppressWarnings("PMD.CloseResource") // the pool is a container-managed bean and closed by Spring
+    public Object postProcessAfterInitialization(Object bean, String beanName) {
+        if (bean instanceof HikariDataSource dataSource) {
+            var timeout = databaseSessionProperties.getObject().idleInTransactionTimeout();
+            dataSource.setConnectionInitSql(connectionInitSql(timeout, dataSource.getConnectionInitSql()));
+            log.info("Database connections of pool {} use idle_in_transaction_session_timeout = {} ms",
+                    beanName, timeout.toMillis());
+        }
+        return bean;
+    }
+
+    /**
+     * Builds the connection init SQL that sets the timeout, followed by the init SQL configured so far, if any.
+     * The timeout is written as a number of milliseconds taken from the validated {@link Duration}, so no
+     * configuration text ends up in the statement.
+     */
+    static String connectionInitSql(Duration idleInTransactionTimeout, @Nullable String configuredInitSql) {
+        var timeoutSql = "SET idle_in_transaction_session_timeout = " + idleInTransactionTimeout.toMillis();
+        if (!StringUtils.hasText(configuredInitSql)) {
+            return timeoutSql;
+        }
+        return timeoutSql + "; " + configuredInitSql;
+    }
+}
