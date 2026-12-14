@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   production databases first (#1589).
 - Concurrent credential or DPoP requests that use the same nonce no longer fail with HTTP 500. Exactly one request
   is accepted, and the others get an `invalid_nonce` error (#1589).
+- Accept encrypted credential requests on an instance that has not yet served its issuer metadata, e.g. right after
+  a restart. Such requests were rejected with `invalid_encryption_parameters` (#1589).
 
 
 ## [5.2.2] - 2026-12-15

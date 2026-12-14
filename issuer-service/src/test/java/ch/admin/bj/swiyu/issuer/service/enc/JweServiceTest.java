@@ -37,6 +37,7 @@ class JweServiceTest {
     private List<EncryptionKey> encryptionKeyTestCache;
     private IssuerMetadata issuerMetadata;
     private ApplicationProperties applicationProperties;
+    private EncryptionKeyService encryptionKeyService;
 
     @BeforeEach
     void setUp() {
@@ -48,7 +49,7 @@ class JweServiceTest {
                         .encRequired(true)
                         .build())
                 .build();
-        EncryptionKeyService encryptionKeyService = new EncryptionKeyService(applicationProperties, encryptionKeyRepository);
+        encryptionKeyService = new EncryptionKeyService(applicationProperties, encryptionKeyRepository);
         jweService = new JweService(applicationProperties, issuerMetadata, encryptionKeyService);
         Mockito.when(applicationProperties.getEncryptionKeyRotationInterval())
                 .thenReturn(KEY_ROTATION_INTERVAL);
@@ -102,6 +103,23 @@ class JweServiceTest {
                 .generate();
         String encrypted = createEncryptedMessage("Hello", foreignKey);
         assertThrows(Oid4vcException.class, () -> jweService.decrypt(encrypted));
+    }
+
+    /**
+     * A freshly started instance must accept an encrypted request before anything has asked it for its
+     * metadata, e.g. from a wallet that fetched the metadata from another instance.
+     */
+    @Test
+    void decrypt_beforeIssuerMetadataIsBuilt_decryptsAndInitializesEncryptionOptions() {
+        issuerMetadata.setRequestEncryption(null);
+        var jwks = assertDoesNotThrow(() -> JWKSet.parse(encryptionKeyService.getActivePublicKeys()));
+        var activeKey = jwks.getKeys().getFirst();
+        String encrypted = createEncryptedMessage("Hello World", activeKey);
+
+        String decrypted = assertDoesNotThrow(() -> jweService.decrypt(encrypted));
+
+        assertEquals("Hello World", decrypted);
+        assertThat(issuerMetadata.getRequestEncryption()).isNotNull();
     }
 
     @Test
