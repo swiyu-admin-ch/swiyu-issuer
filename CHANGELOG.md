@@ -11,10 +11,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add `ACCEPTED_REGISTRY_HOSTS` environment variable to override `application.accepted-registry-hosts`
   with a comma-separated list (replaces the whole list; the default is the production swiyu registry hosts).
+- Pending status list publications are retried by every instance every `STATUS_LIST_PUBLICATION_RETRY_INTERVAL_MS`
+  (default `10000`). New settings `STATUS_LIST_PUBLICATION_LOCK_WAIT_MS` (default `10000`) and
+  `STATUS_LIST_PUBLICATION_LOCK_LEASE_MS` (default `60000`) control the per status list publication lock. See the
+  README section "Publication of status changes" (#1589).
 
 ### Changed
 
+- **API behaviour change:** `PATCH /management/api/credentials/{credentialManagementId}/status` saves a status change
+  (revoke, suspend, revalidate) first and publishes the changed status lists afterwards. If a status list cannot be
+  published, the status change stays saved and the endpoint answers with **HTTP 202** and `"publication_pending": true`
+  instead of HTTP 400. A `STATUS_LIST_UPDATE_FAILED` error callback is sent in addition to the `VC_STATUS_CHANGED`
+  callback, and the publication is retried automatically. Callers must handle HTTP 202: the change is saved but not yet
+  visible to verifiers, and must not be repeated or undone. Successful status changes still answer with
+  HTTP 200 (#1589).
+- The response of the status update lists the changed status lists in `status_lists` again (#1589).
+- Status lists changed by issuing a renewed credential for a suspended credential are published by the retry job instead
+  of within the credential request (#1589).
+- Database migration `V1_10_0` adds the table `status_list_publication` (additive, EMC expand) (#1589).
+
 ### Fixed
+
+- A failed status list upload during a revoke, suspend or revalidate affecting several status lists no longer leaves
+  the already uploaded lists showing a change that was rolled back locally (and silently undone by the next upload).
+  The same applies when an instance stops during an upload (#1589).
+- Uploads after a status change no longer hold the database lock of the status list, so a slow or stuck upload no
+  longer blocks new credential offers or other status changes on the same list (#1589).
 
 
 ## [5.2.2] - 2026-12-15

@@ -324,6 +324,9 @@ The Generic Issuer service is configured using environment variables.
 | SWIYU_STATUS_REGISTRY_BOOTSTRAP_REFRESH_TOKEN        | The customer refresh token to bootstrap the auth flow for for requests to the status registry api. This is provided by the api self management portal.                                                      | _(none)_ |
 | STATUS_LIST_CACHE_TIME                               | Time-to-live for cached status list entries. This value is only set by the issuer, but is used by the cache of the wallet to determine how long a status list should be kept before it is considered stale. | `15m     |
 | STATUS_LIST_EXPIRATION_TIME                          | Expiration duration for a status list artifact itself. Represents how long a generated status list remains valid.                                                                                           | `365d    |
+| STATUS_LIST_PUBLICATION_RETRY_INTERVAL_MS            | Interval in milliseconds in which every instance retries publishing status lists whose latest changes could not be published to the status registry yet. See [Publication of status changes](#publication-of-status-changes). | `10000`  |
+| STATUS_LIST_PUBLICATION_LOCK_WAIT_MS                 | Maximum time in milliseconds a status change request waits while another request or instance is uploading the same status list. If the wait times out, the request answers with HTTP 202 and the publication is retried. | `10000`  |
+| STATUS_LIST_PUBLICATION_LOCK_LEASE_MS                | Lease in milliseconds of the per status list publication lock. If an instance stops while uploading, other instances take over once the lease has expired. Should be longer than the slowest expected upload. | `60000`  |
 
 #### Trust Registry (optional)
 
@@ -641,6 +644,14 @@ Callback Object Structure
 | event             | The new VC state if event_type is VC_STATUS_CHANGED. If ISSUANCE_ERROR currently only STATUS_LIST_UPDATE_FAILED is possible |
 | event_description | Human readable details.                                                                                                     |
 | timestamp         | timestamp the event occurred. Can differ from the time it is sent.                                                          |
+
+`STATUS_LIST_UPDATE_FAILED` is sent in two cases:
+
+* The status change could not be saved and has been rolled back. No `VC_STATUS_CHANGED` callback is sent.
+* The status change has been saved (a `VC_STATUS_CHANGED` callback is sent as well), but at least one changed status
+  list could not be published to the status registry yet. The API answered with HTTP 202 and
+  `publication_pending: true`, and the publication is retried automatically. See
+  [Publication of status changes](#publication-of-status-changes).
 
 #### Credential Renewal Call
 
@@ -972,6 +983,37 @@ If this is the case you need to manually create a new refresh token in the api s
 issuer service with this token.
 The application does log an appropriate error if it detects such an issue but will still start up.
 Updates to the status registry will fail as long as the auth flow is not restarted with a valid bootstrap token.
+
+#### Publication of status changes
+
+A status change (revoke, suspend or revalidate via `PATCH /management/api/credentials/{id}/status`) is saved first and
+published to the status registry afterwards ("commit first"):
+
+1. The new credential status, the changed status list entries and a publication marker per changed status list are
+   saved in one database transaction. Nothing is uploaded inside this transaction.
+2. After the commit, the request uploads the current database state of each changed status list. Uploads of the same
+   status list are serialized across all instances by a database based lock per status list. A request waits at most
+   `STATUS_LIST_PUBLICATION_LOCK_WAIT_MS` for this lock.
+3. If all changed status lists have been published, the API answers with HTTP 200, as before.
+4. If a status list could not be published (e.g. the status registry rejected the upload or is not reachable), the
+   status change stays saved. The API answers with **HTTP 202** and `"publication_pending": true`, and an error
+   callback `STATUS_LIST_UPDATE_FAILED` is sent. Until the publication succeeds, verifiers still see the previous
+   status of the credential.
+5. A job on every instance retries all pending status lists every `STATUS_LIST_PUBLICATION_RETRY_INTERVAL_MS`. Every
+   upload sends the latest database state, so a later upload contains all earlier changes.
+
+Business issuers must therefore treat HTTP 202 on a status change as "saved, but not visible to verifiers yet". The
+request must not be undone or repeated; the publication is retried automatically.
+
+If an instance stops during an upload, other instances take the status list over after
+`STATUS_LIST_PUBLICATION_LOCK_LEASE_MS`. If a delayed upload of such an instance arrives after a newer upload, this is
+detected when the result is recorded and the status list is published again.
+
+Status lists changed by issuing a renewed credential for a suspended credential (`ENABLE_SUSPENDED_RENEWAL`) are
+published by this job, i.e. within `STATUS_LIST_PUBLICATION_RETRY_INTERVAL_MS` after the issuance.
+
+If `DISABLE_STATUS_LIST_SYNCHRONIZATION` is set, status changes are only saved and neither published by the request
+nor by the job; status lists then have to be published via `POST /management/api/status-list/{statusListId}`.
 
 ### Latest development
 

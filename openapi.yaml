@@ -487,6 +487,8 @@ paths:
       - Credential API
       summary: Set the status of an offer or the verifiable credential associated
         with the id.
+      description: |
+        Changes of the credential status (e.g. revoke, suspend, revalidate) are saved first and then published to the status registry. If the publication of a changed status list fails, the status change is still saved and the response has HTTP status 202 with `publication_pending: true`. In this case an error callback `STATUS_LIST_UPDATE_FAILED` is sent and the publication is retried automatically; until it succeeds, verifiers still see the previous status.
       operationId: updateCredentialStatus
       parameters:
       - name: credentialManagementId
@@ -502,11 +504,25 @@ paths:
           $ref: "#/components/schemas/UpdateCredentialStatusRequestType"
       responses:
         "200":
-          description: OK
+          description: Credential status updated and all changed status lists published
           content:
             '*/*':
               schema:
                 $ref: "#/components/schemas/UpdateStatusResponse"
+        "202":
+          description: |
+            Credential status updated, but at least one changed status list could not be published to the status registry yet (`publication_pending: true`). The publication is retried automatically.
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/UpdateStatusResponse"
+        "400":
+          description: "Bad request, e.g. the requested status transition is not\
+            \ allowed. Nothing has been changed."
+          content:
+            '*/*':
+              schema:
+                type: string
   /management/api/credentials/v2/{credentialManagementId}:
     patch:
       tags:
@@ -2640,9 +2656,17 @@ components:
           $ref: "#/components/schemas/CredentialStatusType"
         status_lists:
           type: array
+          description: Status lists whose entries were changed by this status update.
           items:
             type: string
             format: uuid
+        publication_pending:
+          type: boolean
+          description: "Only present (and true) if the status change has been saved,\
+            \ but at least one changed status list could not be published to the status\
+            \ registry yet. The response then has HTTP status 202. The publication is\
+            \ retried automatically; until it succeeds, verifiers still see the previous\
+            \ status."
     WebhookCallback:
       type: object
       description: Callback transmitting information about an event which occurred.
