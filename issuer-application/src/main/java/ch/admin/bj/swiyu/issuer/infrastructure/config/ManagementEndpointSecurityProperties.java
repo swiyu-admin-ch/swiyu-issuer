@@ -1,4 +1,4 @@
-package ch.admin.bj.swiyu.issuer.common.config;
+package ch.admin.bj.swiyu.issuer.infrastructure.config;
 
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;

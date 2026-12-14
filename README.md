@@ -346,14 +346,6 @@ if `SWIYU_TRUST_REGISTRY_API_URL` is not set, trust statement caching is disable
 
 #### Caching
 
-| Variable                       | Description                                                                           |
-|:-------------------------------|:--------------------------------------------------------------------------------------|
-| MONITORING_BASIC_AUTH_ENABLED  | Enables basic auth protection of the /actuator/prometheus endpoint. (Default: false)  |
-| MONITORING_BASIC_AUTH_USERNAME | Sets the username for the basic auth protection of the /actuator/prometheus endpoint. |
-| MONITORING_BASIC_AUTH_PASSWORD | Sets the password for the basic auth protection of the /actuator/prometheus endpoint. |
-
-#### Monitoring
-
 | Variable                            | Description                                                                                                                                                                                                                                                                                                                                               | Type | Default       |
 |-------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------|---------------|
 | PUBLIC_KEY_CACHE_TTL_MILLI          | TTL in milliseconds how long a public key result should be cached                                                                                                                                                                                                                                                                                         | int  | 3600000 (1h)  |
@@ -414,6 +406,19 @@ then issue DPoP-bound tokens (`cnf.jkt` claim, or `cnf.jkt` in the introspection
 Multitenancy is not supported. For management interactions the generic issuer expects all requests to come from the
 business issuer.
 If required, the business issuer should implement multitenancy.
+
+##### Monitoring
+
+Monitoring has security options in similar fashion to the management endpoints with the addition of a basic auth option
+to be used if the system setup allows for no security for regular monitoring endpoints.
+
+| Variable                                 | Description                                                                                                                  |
+|:-----------------------------------------|:-----------------------------------------------------------------------------------------------------------------------------|
+| MONITORING_OAUTH_RESOURCE_SERVER_ENABLED | Enables using OAuth for all monitoring endpoints. If no working OAuth configuration is found, will stop the service startup. |
+| MONITORING_DPOP_RESOURCE_SERVER_ENABLED  | Enables using DPoP on top of OAuth (Requires OAUTH_RESOURCE_SERVER_ENABLED=true)                                             | 
+| MONITORING_BASIC_AUTH_ENABLED            | Enables basic auth protection of the /actuator/prometheus endpoint. (Default: false)                                         |
+| MONITORING_BASIC_AUTH_USERNAME           | Sets the username for the basic auth protection of the /actuator/prometheus endpoint.                                        |
+| MONITORING_BASIC_AUTH_PASSWORD           | Sets the password for the basic auth protection of the /actuator/prometheus endpoint.                                        |
 
 #### JWT Based Data Integrity
 
@@ -559,6 +564,8 @@ In our deployment we can set the value by adding in the environment variable
 #### Allowed Issuer Metadata config values
 
 > The paths specified below are referring to the json structure of the credential issuer metadata as specified in
+>
+>
 >
 >
 >

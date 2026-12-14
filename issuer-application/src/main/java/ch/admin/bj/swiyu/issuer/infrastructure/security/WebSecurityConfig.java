@@ -1,8 +1,8 @@
 package ch.admin.bj.swiyu.issuer.infrastructure.security;
 
-import ch.admin.bj.swiyu.issuer.common.config.ApplicationProperties;
-import ch.admin.bj.swiyu.issuer.common.config.ManagementEndpointSecurityProperties;
+import ch.admin.bj.swiyu.issuer.infrastructure.config.ManagementEndpointSecurityProperties;
 import ch.admin.bj.swiyu.issuer.common.exception.ConfigurationException;
+import ch.admin.bj.swiyu.issuer.infrastructure.config.MonitoringEndpointSecurityProperties;
 import io.micrometer.common.util.StringUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties;
@@ -23,8 +23,9 @@ import org.springframework.security.web.SecurityFilterChain;
 public class WebSecurityConfig {
     private final OAuth2ResourceServerProperties oAuth2ResourceServerProperties;
     private final ManagementEndpointSecurityProperties managementEndpointSecurityProperties;
+    private final MonitoringEndpointSecurityProperties monitoringEndpointSecurityProperties;
 
-    private static HttpSecurity allowAccessTo(HttpSecurity http, String... paths) throws Exception {
+    private static HttpSecurity allowAccessTo(HttpSecurity http, String... paths) {
         return http
                 // Apply security settings to API endpoints, Swagger UI, API documentation and actuator endpoints
                 .securityMatchers(matchers -> matchers.requestMatchers(paths))
@@ -35,13 +36,46 @@ public class WebSecurityConfig {
                         // Allow public access to all endpoints as auth is handled via filter
                         .anyRequest().permitAll()
                 );
+    }
 
+    private static HttpSecurity requireAuthorization(HttpSecurity http, String... paths) {
+        return http.securityMatchers(matchers -> matchers.requestMatchers(paths))
+                .csrf(AbstractHttpConfigurer::disable)
+                .authorizeHttpRequests(authorize -> authorize
+                        .anyRequest().authenticated());
+    }
+
+
+    @Bean
+    @Order(98)
+    public SecurityFilterChain publicSecurityFilterChain(HttpSecurity http) throws Exception {
+        return allowAccessTo(http, "/oid4vci/**", "/swagger-ui/**", "/v3/api-docs/**").build();
     }
 
     @Bean
     @Order(99)
-    public SecurityFilterChain publicSecurityFilterChain(HttpSecurity http) throws Exception {
-        return allowAccessTo(http, "/oid4vci/**", "/swagger-ui/**", "/v3/api-docs/**", "/actuator/**").build();
+    public SecurityFilterChain monitioringSecurityFilterChain(HttpSecurity http) throws Exception {
+        if (!monitoringEndpointSecurityProperties.isOauthResourceServerEnabled()) {
+            // OAuth Disabled -> Public Monitoring endpoints
+            return allowAccessTo(http, "/actuator/**").build();
+        }
+        http = requireAuthorization(http, "/actuator/**");
+        if (hasOAuthJwtProperty()) {
+            http.oauth2ResourceServer(oauth2 -> {
+                oauth2.jwt(Customizer.withDefaults());
+                if (monitoringEndpointSecurityProperties.isDpopResourceServerEnabled()) {
+                    oauth2.dPoP(Customizer.withDefaults());
+                }
+            });
+        } else if (hasOAuthOpaqueTokenProperty()) {
+            http.oauth2ResourceServer(oauth2 -> {
+                oauth2.opaqueToken(Customizer.withDefaults());
+                if (monitoringEndpointSecurityProperties.isDpopResourceServerEnabled()) {
+                    oauth2.dPoP(Customizer.withDefaults());
+                }
+            });
+        }
+        return http.build();
     }
 
     @Bean
@@ -50,10 +84,7 @@ public class WebSecurityConfig {
         if (!hasAnyOAuthProperty()) {
             return allowAccessTo(http, "/management/**").build();
         }
-        http.securityMatchers(matchers -> matchers.requestMatchers("/management/**"))
-                .csrf(AbstractHttpConfigurer::disable)
-                .authorizeHttpRequests(authorize -> authorize
-                        .anyRequest().authenticated());
+        http = requireAuthorization(http, "/management/**");
 
         if (managementEndpointSecurityProperties.isOauthResourceServerEnabled()) {
             if (hasOAuthJwtProperty()) {

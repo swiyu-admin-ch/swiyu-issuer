@@ -65,6 +65,9 @@ application:
       # For tests disable security
       dpop-resource-server-enabled: false
       oauth-resource-server-enabled: false
+    monitoring:
+      basic-auth:
+        enabled: false
 swiyu:
   status-registry:
     api-url: "https://irrelevant.as.all.interaction.are.mocked"
@@ -76,9 +79,6 @@ swiyu:
     token-refresh-interval: "PT5S"
   business-partner-id: "00000000-0000-0000-0000-000000000000"
 
-monitoring:
-  basic-auth:
-    enabled: false
 http:
   max-redirects: 5
   object-size-limit: 1048576 # 1MB - DID log with ~400 entries.

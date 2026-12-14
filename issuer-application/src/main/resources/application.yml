@@ -281,6 +281,13 @@ application:
       # introspection response for opaque tokens). Defaults to false (Bearer only).
       # TODO (BREAKING for issuers who did not configure DPoP) EIDOMNI-1679 - set default to true
       dpop-resource-server-enabled: ${DPOP_RESOURCE_SERVER_ENABLED:false}
+    monitoring:
+      oauth-resource-server-enabled: ${MONITORING_OAUTH_RESOURCE_SERVER_ENABLED:false}
+      dpop-resource-server-enabled: ${MONITORING_DPOP_RESOURCE_SERVER_ENABLED:false}
+      basic-auth:
+        enabled: ${MONITORING_BASIC_AUTH_ENABLED:false}
+        username: "${MONITORING_BASIC_AUTH_USERNAME:}"
+        password: "${MONITORING_BASIC_AUTH_PASSWORD:}"
 
 
 logging:
@@ -313,12 +320,6 @@ webhook:
   api-key-header: "${WEBHOOK_API_KEY_HEADER:}"
   api-key-value: "${WEBHOOK_API_KEY_VALUE:}"
   callback-interval: ${WEBHOOK_INTERVAL:2000} # Every 2 seconds
-
-monitoring:
-  basic-auth:
-    enabled: ${MONITORING_BASIC_AUTH_ENABLED:false}
-    username: "${MONITORING_BASIC_AUTH_USERNAME:}"
-    password: "${MONITORING_BASIC_AUTH_PASSWORD:}"
 
 caching:
   public-key-cache-ttl-ms: ${PUBLIC_KEY_CACHE_TTL_MILLI:3600000} # 1 hour

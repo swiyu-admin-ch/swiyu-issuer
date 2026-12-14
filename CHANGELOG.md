@@ -9,7 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added configuration for explicitly configuring security for management endpoints in application.security.management
+  `(#1533)`
+- Added OAuth to secure monitoring endpoints in application.security.monitoring `(#1533)`
+
 ### Changed
+
+- Moved monitoring application configuration from monitoring.basic-auth to application.security.monitoring.basic-auth
+  `(#1533)`
 
 ### Fixed
 
@@ -60,9 +67,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 # [5.1.1] - 2026-11-25
 
 ## Security
+
 - Updated Java 25 base image (`eclipse-temurin`) to **`jdk-25.0.5.1+2`** (`25.0.5.1`).
-  - Fixes **CVE-2026-114938** (Java4Shell / AVX-512 Base64 intrinsic memory corruption vulnerability) .
-  - Supersedes the temporary JVM workaround (`-XX:-UseBASE64Intrinsics`), which can now be removed from deployment configurations.
+    - Fixes **CVE-2026-114938** (Java4Shell / AVX-512 Base64 intrinsic memory corruption vulnerability) .
+    - Supersedes the temporary JVM workaround (`-XX:-UseBASE64Intrinsics`), which can now be removed from deployment
+      configurations.
 
 ## [5.1.0] - 2026-11-10
 

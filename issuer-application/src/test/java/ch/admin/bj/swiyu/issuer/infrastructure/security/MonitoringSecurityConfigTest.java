@@ -35,6 +35,11 @@ class MonitoringSecurityConfigTest {
     @Autowired
     private MockMvc mvc;
 
+    private static String basicAuth(String username, String password) {
+        final String credentials = "%s:%s".formatted(username, password);
+        return "Basic " + Base64.getEncoder().encodeToString(credentials.getBytes(StandardCharsets.UTF_8));
+    }
+
     @Test
     void prometheus_whenBasicAuthMissing_thenUnauthorized() throws Exception {
         mvc.perform(get(PROMETHEUS_ENDPOINT))
@@ -61,10 +66,5 @@ class MonitoringSecurityConfigTest {
     void health_whenPrometheusBasicAuthEnabled_thenRequestPassesAuthorization() throws Exception {
         mvc.perform(get(HEALTH_ENDPOINT))
                 .andExpect(status().isNotFound());
-    }
-
-    private static String basicAuth(String username, String password) {
-        final String credentials = "%s:%s".formatted(username, password);
-        return "Basic " + Base64.getEncoder().encodeToString(credentials.getBytes(StandardCharsets.UTF_8));
     }
 }
