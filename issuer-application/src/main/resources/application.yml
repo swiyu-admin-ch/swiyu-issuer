@@ -82,6 +82,7 @@ management:
         application.status-list.hsm.port,
         application.status-list.status-list-cache-time,
         application.status-list.status-list-expiration-time,
+        application.status-list.publication-retry-interval,
         application.status-list.publication-lock-wait,
         application.status-list.publication-lock-lease,
         application.offer-expiration-interval,
@@ -144,6 +145,9 @@ application:
     status-list-size-limit: 204800 # 200KiB
     status-list-cache-time: ${STATUS_LIST_CACHE_TIME:15m}
     status-list-expiration-time: ${STATUS_LIST_EXPIRATION_TIME:365d}
+    # Status changes are saved first and published to the status registry afterwards. Lists which could not be
+    # published are retried in this interval (milliseconds) by every instance.
+    publication-retry-interval: ${STATUS_LIST_PUBLICATION_RETRY_INTERVAL_MS:10000}
     # Maximum time (milliseconds) a status change request waits for an upload of the same list by another request
     # or instance, before it answers with HTTP 202 (publication pending)
     publication-lock-wait: ${STATUS_LIST_PUBLICATION_LOCK_WAIT_MS:10000}

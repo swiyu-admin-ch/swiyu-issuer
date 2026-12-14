@@ -30,6 +30,8 @@ application:
     status-list-size-limit: 204800 # 200KiB
     status-list-cache-time: 15m
     status-list-expiration-time: 365d
+    # Keep the retry job quiet; tests trigger pending publications explicitly
+    publication-retry-interval: 3600000
   offer-expiration-interval: "PT15M"
   encryption-key-rotation-interval: "PT15M"
   max-compressed-cipher-text-length: 20971520 # 20 MiB
