@@ -2,6 +2,7 @@ package ch.admin.bj.swiyu.issuer.service.statusregistry;
 
 import ch.admin.bj.swiyu.issuer.common.config.SwiyuProperties;
 import ch.admin.bj.swiyu.issuer.common.exception.JsonException;
+import ch.admin.bj.swiyu.issuer.common.lock.GlobalLocksType;
 import ch.admin.bj.swiyu.issuer.domain.ecosystem.TokenApi;
 import ch.admin.bj.swiyu.issuer.domain.ecosystem.TokenSet;
 import ch.admin.bj.swiyu.issuer.domain.ecosystem.TokenSetRepository;
@@ -14,6 +15,8 @@ import net.javacrumbs.shedlock.core.LockingTaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 
 import static ch.admin.bj.swiyu.issuer.domain.ecosystem.EcosystemApiType.STATUS_REGISTRY;
@@ -32,11 +35,16 @@ import static ch.admin.bj.swiyu.issuer.domain.ecosystem.EcosystemApiType.STATUS_
 @Service
 @RequiredArgsConstructor
 public class StatusRegistryTokenService {
+    /**
+     * Minimum time the token refresh lock is held, so that instances whose scheduled refresh starts at almost the
+     * same time do not refresh the token set twice.
+     */
+    private static final Duration TOKEN_REFRESH_LOCK_AT_LEAST = Duration.ofSeconds(1);
+
     private final SwiyuProperties swiyuProperties;
     private final TokenSetRepository tokenSetRepository;
     private final LockingTaskExecutor lockingTaskExecutor;
 
-    private final LockConfiguration statusRegistryTokenApiLockConfiguration;
     private final TokenApi statusRegistryTokenApi;
 
     /**
@@ -53,7 +61,25 @@ public class StatusRegistryTokenService {
                         log.error("Could not update Status Registry OAuth token set during bootstrap. Refresh token might be already used or misconfigured.", e);
                     }
                 },
-                statusRegistryTokenApiLockConfiguration);
+                newTokenRefreshLockConfiguration());
+    }
+
+    /**
+     * Creates the configuration of the distributed lock that guards every refresh of the token set.
+     * <p>
+     * A new configuration is needed for every lock attempt: ShedLock derives the absolute lock times (lock at most
+     * until, lock at least until) from the creation time of the configuration, so a configuration created once would
+     * describe a lock that expired long ago.
+     * </p>
+     *
+     * @return lock configuration for a token refresh starting now
+     */
+    public LockConfiguration newTokenRefreshLockConfiguration() {
+        return new LockConfiguration(
+                Instant.now(),
+                GlobalLocksType.STATUS_REGISTRY_TOKEN_MANAGER_TOKEN_REFRESH.getLockId(),
+                swiyuProperties.statusRegistry().tokenRefreshLockAtMost(),
+                TOKEN_REFRESH_LOCK_AT_LEAST);
     }
 
     /**
@@ -79,7 +105,7 @@ public class StatusRegistryTokenService {
         try {
             return lockingTaskExecutor.executeWithLock(
                     () -> requestNewTokenSet().getAccessToken(),
-                    statusRegistryTokenApiLockConfiguration).getResult();
+                    newTokenRefreshLockConfiguration()).getResult();
         } catch (Throwable e) {
             throw new JsonException("forceRefreshAccessToken failed", e);
         }

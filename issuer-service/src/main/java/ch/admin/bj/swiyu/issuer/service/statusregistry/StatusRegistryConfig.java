@@ -4,11 +4,9 @@ import ch.admin.bj.swiyu.core.status.registry.client.api.StatusB2BApi;
 import ch.admin.bj.swiyu.core.status.registry.client.api.StatusB2BV2Api;
 import ch.admin.bj.swiyu.core.status.registry.client.invoker.ApiClient;
 import ch.admin.bj.swiyu.issuer.common.config.SwiyuProperties;
-import ch.admin.bj.swiyu.issuer.common.lock.GlobalLocksType;
 import ch.admin.bj.swiyu.issuer.domain.ecosystem.TokenApi;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import net.javacrumbs.shedlock.core.LockConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -22,9 +20,6 @@ import org.springframework.web.service.invoker.HttpServiceProxyFactory;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
-import java.time.Duration;
-import java.time.Instant;
-
 /**
  * Provides api clients for the swiyu ecosystem status registry to the
  * application.
@@ -35,15 +30,6 @@ import java.time.Instant;
 public class StatusRegistryConfig {
     private final SwiyuProperties swiyuProperties;
     private final WebClient webClient;
-
-    @Bean
-    public LockConfiguration statusRegistryTokenApiLockConfiguration() {
-        return new LockConfiguration(
-                Instant.now(),
-                GlobalLocksType.STATUS_REGISTRY_TOKEN_MANAGER_TOKEN_REFRESH.getLockId(),
-                Duration.ofMinutes(10),
-                Duration.ofSeconds(1));
-    }
 
     @Bean
     @Profile("!test")

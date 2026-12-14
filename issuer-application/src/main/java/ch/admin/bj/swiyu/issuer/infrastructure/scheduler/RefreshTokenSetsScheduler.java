@@ -5,7 +5,6 @@ import ch.admin.bj.swiyu.issuer.domain.ecosystem.TokenSetRepository;
 import ch.admin.bj.swiyu.issuer.service.statusregistry.StatusRegistryTokenService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import net.javacrumbs.shedlock.core.LockConfiguration;
 import net.javacrumbs.shedlock.core.LockingTaskExecutor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -36,7 +35,6 @@ public class RefreshTokenSetsScheduler {
     private final TokenSetRepository tokenSetRepository;
     private final LockingTaskExecutor lockingTaskExecutor;
 
-    private final LockConfiguration statusRegistryTokenApiLockConfiguration;
     private final StatusRegistryTokenService statusRegistryTokenService;
 
     /**
@@ -63,7 +61,7 @@ public class RefreshTokenSetsScheduler {
                     }
 
                 },
-                statusRegistryTokenApiLockConfiguration);
+                statusRegistryTokenService.newTokenRefreshLockConfiguration());
     }
 
 

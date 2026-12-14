@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 import java.net.URL;
@@ -16,6 +17,12 @@ public record SwiyuProperties(
         @NotNull RegistryProperties statusRegistry,
         @NotNull UUID businessPartnerId,
         TrustRegistryProperties trustRegistry) {
+    /**
+     * Configuration properties for the Status Registry API.
+     *
+     * @param tokenRefreshLockAtMost  how long the distributed token refresh lock is held at most, so that the lock
+     *                                of an instance that died while refreshing expires after this time
+     */
     public record RegistryProperties(
             @NotNull URL apiUrl,
             @NotNull URL tokenUrl,
@@ -25,7 +32,8 @@ public record SwiyuProperties(
             String bootstrapRefreshToken,
             @NotNull Boolean enableRefreshTokenFlow,
             @NotEmpty @NotNull String customerKey,
-            @NotEmpty @NotNull String customerSecret) {
+            @NotEmpty @NotNull String customerSecret,
+            @DefaultValue("PT2M") Duration tokenRefreshLockAtMost) {
     }
 
     /**

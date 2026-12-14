@@ -2,6 +2,7 @@ package ch.admin.bj.swiyu.issuer.service.statusregistry;
 
 import ch.admin.bj.swiyu.issuer.common.config.SwiyuProperties;
 import ch.admin.bj.swiyu.issuer.common.exception.JsonException;
+import ch.admin.bj.swiyu.issuer.common.lock.GlobalLocksType;
 import ch.admin.bj.swiyu.issuer.domain.ecosystem.TokenApi;
 import ch.admin.bj.swiyu.issuer.domain.ecosystem.TokenSet;
 import ch.admin.bj.swiyu.issuer.domain.ecosystem.TokenSetRepository;
@@ -19,17 +20,22 @@ import org.mockito.MockitoAnnotations;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
 
 import static ch.admin.bj.swiyu.issuer.domain.ecosystem.EcosystemApiType.STATUS_REGISTRY;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class StatusRegistryTokenServiceTest {
+
+    private static final Duration LOCK_AT_MOST = Duration.ofMinutes(2);
 
     @Mock
     private SwiyuProperties swiyuProperties;
@@ -39,9 +45,6 @@ class StatusRegistryTokenServiceTest {
 
     @Mock
     private LockingTaskExecutor lockingTaskExecutor;
-
-    @Mock
-    private LockConfiguration statusRegistryTokenApiLockConfiguration;
 
     @Mock
     private TokenApi statusRegistryTokenApi;
@@ -66,13 +69,13 @@ class StatusRegistryTokenServiceTest {
         when(registryProperties.apiUrl()).thenReturn(URI.create("https://api.example.com").toURL());
         when(registryProperties.tokenUrl()).thenReturn(URI.create("https://token.example.com").toURL());
         when(registryProperties.tokenRefreshInterval()).thenReturn(Duration.ofMinutes(30));
+        when(registryProperties.tokenRefreshLockAtMost()).thenReturn(LOCK_AT_MOST);
         when(swiyuProperties.businessPartnerId()).thenReturn(UUID.randomUUID());
 
         service = new StatusRegistryTokenService(
                 swiyuProperties,
                 tokenSetRepository,
                 lockingTaskExecutor,
-                statusRegistryTokenApiLockConfiguration,
                 statusRegistryTokenApi
         );
     }
@@ -113,14 +116,26 @@ class StatusRegistryTokenServiceTest {
     }
 
     @Test
+    void newTokenRefreshLockConfiguration_whenCalled_thenStartsNowWithConfiguredLockAtMost() {
+        // When
+        LockConfiguration lockConfiguration = service.newTokenRefreshLockConfiguration();
+
+        // Then
+        assertThat(lockConfiguration.getName()).isEqualTo(GlobalLocksType.STATUS_REGISTRY_TOKEN_MANAGER_TOKEN_REFRESH.getLockId());
+        assertThat(lockConfiguration.getLockAtMostFor()).isEqualTo(LOCK_AT_MOST);
+        assertThat(lockConfiguration.getLockAtMostUntil())
+                .isCloseTo(Instant.now().plus(LOCK_AT_MOST), within(5, ChronoUnit.SECONDS));
+    }
+
+    @Test
     void forceRefreshAccessToken_whenExecutionFails_thenThrowsJsonException() throws Throwable {
         // Given
-        when(lockingTaskExecutor.executeWithLock(any(LockingTaskExecutor.TaskWithResult.class), eq(statusRegistryTokenApiLockConfiguration)))
+        when(lockingTaskExecutor.executeWithLock(any(LockingTaskExecutor.TaskWithResult.class), any(LockConfiguration.class)))
                 .thenThrow(new RuntimeException("Lock execution failed"));
 
         // When & Then
         assertThrows(JsonException.class, () -> service.forceRefreshAccessToken());
-        verify(lockingTaskExecutor).executeWithLock(any(LockingTaskExecutor.TaskWithResult.class), eq(statusRegistryTokenApiLockConfiguration));
+        verify(lockingTaskExecutor).executeWithLock(any(LockingTaskExecutor.TaskWithResult.class), any(LockConfiguration.class));
     }
 
     @Test
@@ -285,7 +300,7 @@ class StatusRegistryTokenServiceTest {
             Runnable runnable = invocation.getArgument(0);
             runnable.run();
             return null;
-        }).when(lockingTaskExecutor).executeWithLock(any(Runnable.class), eq(statusRegistryTokenApiLockConfiguration));
+        }).when(lockingTaskExecutor).executeWithLock(any(Runnable.class), any(LockConfiguration.class));
 
         TokenApi.TokenResponse newResponse = new TokenApi.TokenResponse("bootstrap-access", "bootstrap-refresh");
         when(tokenSetRepository.findById(STATUS_REGISTRY)).thenReturn(Optional.empty());
@@ -299,7 +314,7 @@ class StatusRegistryTokenServiceTest {
         }
 
         // Then
-        verify(lockingTaskExecutor).executeWithLock(any(Runnable.class), eq(statusRegistryTokenApiLockConfiguration));
+        verify(lockingTaskExecutor).executeWithLock(any(Runnable.class), any(LockConfiguration.class));
     }
 
     @Test
@@ -309,7 +324,7 @@ class StatusRegistryTokenServiceTest {
             Runnable runnable = invocation.getArgument(0);
             runnable.run();
             return null;
-        }).when(lockingTaskExecutor).executeWithLock(any(Runnable.class), eq(statusRegistryTokenApiLockConfiguration));
+        }).when(lockingTaskExecutor).executeWithLock(any(Runnable.class), any(LockConfiguration.class));
 
         when(tokenSetRepository.findById(STATUS_REGISTRY)).thenReturn(Optional.empty());
         when(statusRegistryTokenApi.getNewToken(any(), any(), any(), any()))
@@ -323,6 +338,6 @@ class StatusRegistryTokenServiceTest {
         }
 
         // Then
-        verify(lockingTaskExecutor).executeWithLock(any(Runnable.class), eq(statusRegistryTokenApiLockConfiguration));
+        verify(lockingTaskExecutor).executeWithLock(any(Runnable.class), any(LockConfiguration.class));
     }
 }

@@ -278,6 +278,8 @@ swiyu:
     enable-refresh-token-flow: ${SWIYU_STATUS_REGISTRY_AUTH_ENABLE_REFRESH_TOKEN_FLOW:true}
     bootstrap-refresh-token: ${secret.swiyu.status-registry.bootstrap-refresh-token:${SWIYU_STATUS_REGISTRY_BOOTSTRAP_REFRESH_TOKEN:#{null}}}
     token-refresh-interval: "PT12H"
+    # Time after which the token refresh lock of an instance that died while refreshing expires
+    token-refresh-lock-at-most: ${SWIYU_STATUS_REGISTRY_TOKEN_REFRESH_LOCK_AT_MOST:PT2M}
   # Optional: Trust Registry sidechannel API for fetching Trust Statements (idTS, piaTS).
   # If not set, trust statement caching is disabled.
   trust-registry:
