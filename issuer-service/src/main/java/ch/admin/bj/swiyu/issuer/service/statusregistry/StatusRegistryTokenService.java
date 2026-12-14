@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 
 import static ch.admin.bj.swiyu.issuer.domain.ecosystem.EcosystemApiType.STATUS_REGISTRY;
@@ -209,7 +210,9 @@ public class StatusRegistryTokenService {
      * This method must be called only when the distributed lock for the Status Registry token is held.
      * It attempts to refresh the token set using the refresh token from the database. If this fails,
      * or if no token exists in the database, it falls back to using the bootstrap refresh token from the configuration.
-     * The new token set is then saved to the database.
+     * The new token set is then saved to the database, unless another instance stored a different token set while
+     * the token provider was called. This happens if the lock expired in the meantime (see
+     * {@code swiyu.status-registry.token-refresh-lock-at-most}); the token set of the other instance is kept then.
      * </p>
      *
      * <b>Locking:</b> This method asserts that the ShedLock lock is held. Do not call this method outside a locked context.
@@ -221,13 +224,21 @@ public class StatusRegistryTokenService {
         LockAssert.assertLocked();
 
         var dbData = tokenSetRepository.findById(STATUS_REGISTRY);
+        var previousAccessToken = dbData.map(TokenSet::getAccessToken).orElse(null);
 
         TokenApi.TokenResponse tokenResponse = dbData
                 .flatMap(token -> Optional.ofNullable(this.tryRefreshWithDbToken(token)))
                 .orElseGet(this::refreshWithBootstrapToken);
 
+        var storedData = tokenSetRepository.findById(STATUS_REGISTRY);
+        if (storedData.isPresent() && !Objects.equals(previousAccessToken, storedData.get().getAccessToken())) {
+            log.warn("Status Registry OAuth token set was updated by another instance during this refresh. "
+                    + "Keeping the stored token set.");
+            return storedData.get();
+        }
+
         // save new token set data to db
-        TokenSet tokenSet = dbData.orElseGet(TokenSet::new);
+        TokenSet tokenSet = storedData.orElseGet(TokenSet::new);
         tokenSet.apply(STATUS_REGISTRY, tokenResponse);
         log.info("Status Registry OAuth token set updated successfully in DB.");
         return tokenSetRepository.save(tokenSet);

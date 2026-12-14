@@ -281,6 +281,32 @@ class StatusRegistryTokenServiceTest {
     }
 
     @Test
+    void requestNewTokenSet_whenOtherInstanceStoredTokenSetDuringRefresh_thenKeepsStoredTokenSet() {
+        // Given
+        TokenSet before = new TokenSet();
+        before.apply(STATUS_REGISTRY, new TokenApi.TokenResponse("old-access", "old-refresh"));
+        TokenSet storedByOtherInstance = new TokenSet();
+        storedByOtherInstance.apply(STATUS_REGISTRY, new TokenApi.TokenResponse("other-access", "other-refresh"));
+
+        when(tokenSetRepository.findById(STATUS_REGISTRY))
+                .thenReturn(Optional.of(before))
+                .thenReturn(Optional.of(storedByOtherInstance));
+        when(statusRegistryTokenApi.getNewToken(any(), any(), any(), any()))
+                .thenReturn(new TokenApi.TokenResponse("late-access", "late-refresh"));
+
+        // When
+        TokenSet result;
+        try (MockedStatic<LockAssert> lockAssert = Mockito.mockStatic(LockAssert.class)) {
+            lockAssert.when(LockAssert::assertLocked).then(invocation -> null);
+            result = service.requestNewTokenSet();
+        }
+
+        // Then
+        assertThat(result.getAccessToken()).isEqualTo("other-access");
+        verify(tokenSetRepository, never()).save(any(TokenSet.class));
+    }
+
+    @Test
     void requestNewTokenSet_withExistingDbToken_thenRefreshesUsingDbToken() {
         // Given
         TokenSet existingTokenSet = new TokenSet();
