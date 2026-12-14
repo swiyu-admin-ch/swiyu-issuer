@@ -8,6 +8,7 @@ import org.springframework.web.reactive.function.client.WebClient;
  * Implementations are provided by the application module and selected based on
  * {@code webhook.auth.type} (NONE, BASIC or OAUTH2).
  */
+@FunctionalInterface
 public interface WebhookRequestAuthenticator {
 
     /**

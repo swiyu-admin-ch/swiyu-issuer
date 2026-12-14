@@ -6,6 +6,7 @@ import jakarta.annotation.PostConstruct;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.NonNull;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.StringUtils;
 
@@ -56,6 +57,29 @@ public class WebhookProperties {
      */
     @PostConstruct
     public void initAuth() {
+        validateBasicConfiguration();
+        validateOAuthConfiguration();
+    }
+
+    /**
+     * Validate OAuth Configuration if needed.
+     */
+    private void validateOAuthConfiguration() {
+        if (!StringUtils.hasText(auth.getOauth2().getRegistrationId())) {
+            auth.getOauth2().setRegistrationId(DEFAULT_OAUTH2_REGISTRATION_ID);
+        }
+
+        if (auth.getType() == AuthType.OAUTH2 && !StringUtils.hasText(auth.getOauth2().getRegistrationId())) {
+            throw new ConfigurationException(
+                    "webhook.auth.type is OAUTH2 but webhook.auth.oauth2.registration-id is not set.");
+        }
+    }
+
+    /**
+     * Validates the configuration if basic API security is used.
+     * Handles the legacy situation if AuthType is not set but Basic auth was used.
+     */
+    private void validateBasicConfiguration() {
         var basic = auth.getBasic();
         if (!StringUtils.hasText(basic.getHeader()) && StringUtils.hasText(apiKeyHeader)) {
             basic.setHeader(apiKeyHeader);
@@ -71,24 +95,12 @@ public class WebhookProperties {
             }
         }
 
-        if (!StringUtils.hasText(auth.getOauth2().getRegistrationId())) {
-            auth.getOauth2().setRegistrationId(DEFAULT_OAUTH2_REGISTRATION_ID);
-        }
-
         if (auth.getType() == AuthType.BASIC
                 && (!StringUtils.hasText(basic.getHeader()) || !StringUtils.hasText(basic.getValue()))) {
             throw new ConfigurationException(
                     "webhook.auth.type is BASIC but webhook.auth.basic.header and webhook.auth.basic.value are not both set.");
         }
 
-        if (auth.getType() == AuthType.OAUTH2 && !StringUtils.hasText(auth.getOauth2().getRegistrationId())) {
-            throw new ConfigurationException(
-                    "webhook.auth.type is OAUTH2 but webhook.auth.oauth2.registration-id is not set.");
-        }
-
-        if (auth.getType() == AuthType.NONE && StringUtils.hasText(basic.getHeader())) {
-            log.warn("webhook.auth.type is NONE but webhook.auth.basic.header is set. The API key will not be sent.");
-        }
     }
 
     public enum AuthType {

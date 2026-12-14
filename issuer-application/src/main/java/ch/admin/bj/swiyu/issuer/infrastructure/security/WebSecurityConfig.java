@@ -59,7 +59,7 @@ public class WebSecurityConfig {
             // OAuth Disabled -> Public Monitoring endpoints
             return allowAccessTo(http, "/actuator/**").build();
         }
-        http = requireAuthorization(http, "/actuator/**");
+        requireAuthorization(http, "/actuator/**");
         if (hasOAuthJwtProperty()) {
             http.oauth2ResourceServer(oauth2 -> {
                 oauth2.jwt(Customizer.withDefaults());
@@ -84,7 +84,7 @@ public class WebSecurityConfig {
         if (!hasAnyOAuthProperty()) {
             return allowAccessTo(http, "/management/**").build();
         }
-        http = requireAuthorization(http, "/management/**");
+        requireAuthorization(http, "/management/**");
 
         if (managementEndpointSecurityProperties.isOauthResourceServerEnabled()) {
             if (hasOAuthJwtProperty()) {
