@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   credential management entries by access token, refresh token and metadata tenant id. Without them, request latency
   grows with the table size. The migration blocks writes on these tables while it runs, so time it on a copy of large
   production databases first (#1589).
+- Concurrent credential or DPoP requests that use the same nonce no longer fail with HTTP 500. Exactly one request
+  is accepted, and the others get an `invalid_nonce` error (#1589).
 
 
 ## [5.2.2] - 2026-12-15

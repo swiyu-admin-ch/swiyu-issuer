@@ -3,7 +3,6 @@ package ch.admin.bj.swiyu.issuer.service;
 import ch.admin.bj.swiyu.issuer.common.config.ApplicationProperties;
 import ch.admin.bj.swiyu.issuer.common.config.CacheConfig;
 import ch.admin.bj.swiyu.issuer.common.exception.InvalidNonceException;
-import ch.admin.bj.swiyu.issuer.domain.openid.CachedNonce;
 import ch.admin.bj.swiyu.issuer.domain.openid.CachedNonceRepository;
 import ch.admin.bj.swiyu.issuer.domain.openid.credentialrequest.holderbinding.SelfContainedNonce;
 import ch.admin.bj.swiyu.issuer.domain.openid.credentialrequest.holderbinding.IssuerSecret;
@@ -18,7 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 @Service
@@ -45,11 +47,7 @@ public class NonceService {
         try {
             selfContainedNonce = new SelfContainedNonce(nonce, applicationProperties.getNonceLifetimeSeconds(), getNonceSecret());
 
-            if (isNonceRegisteredInCache(selfContainedNonce)) {
-                return false;
-            }
-            saveNonceInCache(selfContainedNonce);
-            return true;
+            return saveNonceInCacheIfAbsent(selfContainedNonce);
         } catch (InvalidNonceException e) {
             return false;
         }
@@ -60,20 +58,40 @@ public class NonceService {
         return isNonceRegisteredInCache(nonce);
     }
 
+    /**
+     * Marks a nonce as used.
+     * <p>
+     * Concurrent registrations of the same nonce are resolved by the database: exactly one of them succeeds.
+     *
+     * @param nonce the nonce to mark as used
+     * @return true if this call marked the nonce as used, false if it had already been used
+     */
     @Transactional
-    public void registerNonce(SelfContainedNonce nonce) {
-        saveNonceInCache(nonce);
+    public boolean registerNonce(SelfContainedNonce nonce) {
+        return saveNonceInCacheIfAbsent(nonce);
     }
 
+    /**
+     * Marks all nonces of a request as used, for example the nonces of the proofs of a batch credential request.
+     * <p>
+     * Proofs of one request may share a nonce, so each distinct nonce is registered once. Registration stops at the
+     * first nonce that has already been used; the caller is expected to reject the request, which rolls back the
+     * surrounding transaction.
+     *
+     * @param nonces the nonces to mark as used
+     * @return true if every distinct nonce was marked as used by this call, false if any of them had already been used
+     */
     @Transactional
-    public void invalidateSelfContainedNonce(List<SelfContainedNonce> nonces) {
+    public boolean invalidateSelfContainedNonce(List<SelfContainedNonce> nonces) {
+        Map<UUID, SelfContainedNonce> distinctNonces = new LinkedHashMap<>();
+        nonces.forEach(nonce -> distinctNonces.putIfAbsent(nonce.getNonceId(), nonce));
 
-        if (!nonces.isEmpty()) {
-            List<CachedNonce> cachedNonces = nonces.stream()
-                    .map(nonce -> new CachedNonce(nonce.getNonceId(), nonce.getNonceInstant()))
-                    .toList();
-            cachedNonceRepository.saveAll(cachedNonces);
+        for (SelfContainedNonce nonce : distinctNonces.values()) {
+            if (!saveNonceInCacheIfAbsent(nonce)) {
+                return false;
+            }
         }
+        return true;
     }
 
     @Transactional
@@ -88,8 +106,8 @@ public class NonceService {
         return issuerSecretRepository.findAll().getFirst();
     }
 
-    private void saveNonceInCache(SelfContainedNonce nonce) {
-        cachedNonceRepository.save(new CachedNonce(nonce.getNonceId(), nonce.getNonceInstant()));
+    private boolean saveNonceInCacheIfAbsent(SelfContainedNonce nonce) {
+        return cachedNonceRepository.insertIfAbsent(nonce.getNonceId(), nonce.getNonceInstant()) > 0;
     }
 
     private boolean isNonceRegisteredInCache(SelfContainedNonce nonce) {

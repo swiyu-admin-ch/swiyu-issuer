@@ -82,6 +82,8 @@ class HolderBindingServiceTest {
 
         var secret = IssuerSecret.builder().id(UUID.randomUUID()).build();
         when(nonceService.getNonceSecret()).thenReturn(secret);
+        when(nonceService.registerNonce(any())).thenReturn(true);
+        when(nonceService.invalidateSelfContainedNonce(anyList())).thenReturn(true);
     }
 
     @Test
@@ -275,6 +277,50 @@ class HolderBindingServiceTest {
         assertThat(ex.getError())
             .as("When an invalid or reused nonce is used in a proof a invalid_nonce error must be thrown")
             .isEqualTo(INVALID_NONCE);
+    }
+
+    @Test
+    void getValidateHolderPublicKeys_nonceUsedConcurrently_throwsInvalidNonce() {
+        var credentialRequest = mockSingleProofRequestWithUnusedNonce();
+        // another request registered the same nonce after the reuse check
+        when(nonceService.invalidateSelfContainedNonce(anyList())).thenReturn(false);
+
+        Oid4vcException ex = assertThrows(Oid4vcException.class,
+                () -> holderBindingService.getValidateHolderPublicKeys(credentialRequest, offer));
+
+        assertThat(ex.getError()).isEqualTo(INVALID_NONCE);
+    }
+
+    @Test
+    void getHolderPublicKey_nonceUsedConcurrently_throwsInvalidNonce() {
+        var credentialRequest = mockSingleProofRequestWithUnusedNonce();
+        // another request registered the same nonce after the reuse check
+        when(nonceService.registerNonce(any())).thenReturn(false);
+
+        Oid4vcException ex = assertThrows(Oid4vcException.class,
+                () -> holderBindingService.getHolderPublicKey(credentialRequest, offer));
+
+        assertThat(ex.getError()).isEqualTo(INVALID_NONCE);
+    }
+
+    private CredentialRequestClass mockSingleProofRequestWithUnusedNonce() {
+        SupportedProofType proofType = new SupportedProofType();
+        proofType.setSupportedSigningAlgorithms(List.of("ES256"));
+        when(offer.getMetadataCredentialSupportedId()).thenReturn(List.of(supportedCredentialId));
+        when(config.getProofTypesSupported()).thenReturn(Map.of("jwt", proofType));
+
+        ProofJwt proofJwt = mock(ProofJwt.class);
+        when(proofJwt.getProofType()).thenReturn(ProofType.JWT);
+        when(proofJwt.isValidHolderBinding(anyString(), anyList(), anyLong())).thenReturn(true);
+        when(proofJwt.getBinding()).thenReturn("binding-1");
+
+        SelfContainedNonce nonce = new SelfContainedNonce(nonceService.getNonceSecret());
+        when(proofJwt.getNonce()).thenReturn(nonce);
+        when(nonceService.isUsedNonce(nonce)).thenReturn(false);
+
+        CredentialRequestClass credentialRequest = mock(CredentialRequestClass.class);
+        when(credentialRequest.getProofs(anyInt(), anyInt(), any())).thenReturn(List.of(proofJwt));
+        return credentialRequest;
     }
 
     private void mockBatchCredentialIssuance(int batchSize) {

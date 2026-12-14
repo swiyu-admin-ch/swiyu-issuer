@@ -1,11 +1,20 @@
 package ch.admin.bj.swiyu.issuer.oid4vci.service;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -89,5 +98,76 @@ class NonceServiceIT {
         service.cleanNonceCache();
         assertTrue(service.isUsedNonce(nonce));
         assertFalse(service.isUsedNonce(expiredNonce));
+    }
+
+    /**
+     * Credential requests that use the same nonce at the same moment, possibly on different instances, must not
+     * fail with a database key violation (HTTP 500). Exactly one registration succeeds and all others report the
+     * nonce as already used, which the caller turns into an {@code invalid_nonce} error.
+     */
+    @Test
+    void givenSameNonce_whenRegisteredConcurrently_thenExactlyOneRegistrationSucceeds() throws Exception {
+        var nonce = new SelfContainedNonce(service.createNonce().nonce());
+
+        var successes = countSuccessfulConcurrentCalls(() -> service.registerNonce(nonce));
+
+        assertEquals(1, successes);
+        assertTrue(service.isUsedNonce(nonce));
+    }
+
+    /**
+     * Same as {@link #givenSameNonce_whenRegisteredConcurrently_thenExactlyOneRegistrationSucceeds()} for the
+     * DPoP nonce check, which validates and registers the nonce in one step.
+     */
+    @Test
+    void givenSameNonce_whenValidatedConcurrently_thenExactlyOneValidationSucceeds() throws Exception {
+        var nonce = service.createNonce().nonce();
+
+        var successes = countSuccessfulConcurrentCalls(() -> service.isValidSelfContainedNonce(nonce));
+
+        assertEquals(1, successes);
+    }
+
+    /**
+     * Proofs of a batch request may share one nonce. Registering such a batch succeeds once, and registering any
+     * of its nonces again is rejected.
+     */
+    @Test
+    void givenBatchWithSharedNonce_whenInvalidatedTwice_thenSecondInvalidationFails() {
+        var sharedNonce = new SelfContainedNonce(service.createNonce().nonce());
+        var otherNonce = new SelfContainedNonce(service.createNonce().nonce());
+
+        assertTrue(service.invalidateSelfContainedNonce(List.of(sharedNonce, sharedNonce, otherNonce)));
+        assertTrue(service.isUsedNonce(sharedNonce));
+        assertTrue(service.isUsedNonce(otherNonce));
+
+        assertFalse(service.invalidateSelfContainedNonce(List.of(otherNonce)));
+    }
+
+    /**
+     * Runs the call on several threads at the same moment and counts how many returned true.
+     * Any exception thrown by a call fails the test.
+     */
+    private long countSuccessfulConcurrentCalls(Callable<Boolean> call) throws Exception {
+        int threads = 8;
+        var start = new CountDownLatch(1);
+        try (ExecutorService executor = Executors.newFixedThreadPool(threads)) {
+            List<Future<Boolean>> results = new ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                results.add(executor.submit(() -> {
+                    start.await();
+                    return call.call();
+                }));
+            }
+            start.countDown();
+
+            long successes = 0;
+            for (Future<Boolean> result : results) {
+                if (Boolean.TRUE.equals(result.get(30, TimeUnit.SECONDS))) {
+                    successes++;
+                }
+            }
+            return successes;
+        }
     }
 }
