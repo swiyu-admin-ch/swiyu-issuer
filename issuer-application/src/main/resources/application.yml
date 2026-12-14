@@ -81,6 +81,7 @@ management:
         application.nonce-lifetime-seconds,
         springdoc.swagger-ui.path,
         webhook.callback-interval,
+        webhook.auth.type,
         logging.expect-correlation-id,
         application.min-deferred-offer-interval-seconds,
         application.trusted-attestation-providers,
@@ -317,8 +318,16 @@ swiyu:
 
 webhook:
   callback-uri: "${WEBHOOK_CALLBACK_URI:}"
-  api-key-header: "${WEBHOOK_API_KEY_HEADER:}"
-  api-key-value: "${WEBHOOK_API_KEY_VALUE:}"
+  # Authorization of the outbound callbacks: NONE, BASIC or OAUTH2.
+  # Leave empty for backwards compatible inference (BASIC if an API key header is configured, else NONE).
+  auth:
+    type: "${WEBHOOK_AUTH_TYPE:}"
+    basic:
+      header: "${WEBHOOK_API_KEY_HEADER:}"
+      value: "${secret.webhook.api-key.value:${WEBHOOK_API_KEY_VALUE:}}"
+    oauth2:
+      # Id of the OAuth2 client registration configured with spring.security.oauth2.client.registration.<id>.*
+      registration-id: "${WEBHOOK_OAUTH2_REGISTRATION_ID:webhook}"
   callback-interval: ${WEBHOOK_INTERVAL:2000} # Every 2 seconds
 
 caching:
