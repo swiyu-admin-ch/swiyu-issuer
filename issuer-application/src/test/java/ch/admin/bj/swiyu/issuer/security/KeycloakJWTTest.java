@@ -108,6 +108,8 @@ class KeycloakJWTTest {
         registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri",
                 () -> issuerUri + "/protocol/openid-connect/certs");
         registry.add("spring.security.oauth2.resourceserver.jwt.jws-algorithms", () -> "RS256");
+        registry.add("application.security.management.oauth-resource-server-enabled", () -> "true");
+        registry.add("application.security.management.dpop-resource-server-enabled", () -> "false");
     }
 
     private static String getClientCredentialsToken(final String issuer, final String clientId,
