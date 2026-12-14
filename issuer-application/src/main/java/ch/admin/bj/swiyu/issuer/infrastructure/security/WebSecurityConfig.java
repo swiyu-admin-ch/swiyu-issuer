@@ -58,7 +58,7 @@ public class WebSecurityConfig {
         }
         requireAuthorization(http, "/actuator/**");
         boolean dpopResourceServerEnabled = monitoringEndpointSecurityProperties.isDpopResourceServerEnabled();
-        addOAuthAuthorization(http, dpopResourceServerEnabled);
+        addOAuthAuthorization(http, dpopResourceServerEnabled, "/actuator/**", "MONITORING_OAUTH_RESOURCE_SERVER_ENABLED");
         return http.build();
     }
 
@@ -72,7 +72,7 @@ public class WebSecurityConfig {
 
         if (managementEndpointSecurityProperties.isOauthResourceServerEnabled()) {
             boolean dpopResourceServerEnabled = managementEndpointSecurityProperties.isDpopResourceServerEnabled();
-            addOAuthAuthorization(http, dpopResourceServerEnabled);
+            addOAuthAuthorization(http, dpopResourceServerEnabled, "/management/**", "OAUTH_RESOURCE_SERVER_ENABLED");
         }
         return http.build();
     }
@@ -103,7 +103,13 @@ public class WebSecurityConfig {
         return hasOAuthJwtProperty() || hasOAuthOpaqueTokenProperty();
     }
 
-    private void addOAuthAuthorization(HttpSecurity http, boolean dpopResourceServerEnabled) {
+    private static final String RESOURCE_SERVER_CONFIGURATION_HINT = "Configure an OAuth2 resource server with "
+            + "SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI (or ..._JWKSETURI / ..._PUBLICKEYLOCATION) "
+            + "or SPRING_SECURITY_OAUTH2_RESOURCESERVER_OPAQUETOKEN_INTROSPECTIONURI, ..._CLIENTID and ..._CLIENTSECRET, "
+            + "or set %s=false to disable OAuth2 for these endpoints.";
+
+    private void addOAuthAuthorization(HttpSecurity http, boolean dpopResourceServerEnabled,
+                                       String endpoints, String enabledEnvironmentVariable) {
         if (hasOAuthJwtProperty()) {
             http.oauth2ResourceServer(oauth2 -> {
                 oauth2.jwt(Customizer.withDefaults());
@@ -115,7 +121,9 @@ public class WebSecurityConfig {
                 addOptionalDPoP(dpopResourceServerEnabled, oauth2);
             });
         } else {
-            throw new ConfigurationException("Missing OAuth configuration");
+            throw new ConfigurationException(
+                    "OAuth2 resource server is enabled for %s but no resource server configuration was found. %s"
+                            .formatted(endpoints, RESOURCE_SERVER_CONFIGURATION_HINT.formatted(enabledEnvironmentVariable)));
         }
     }
 }

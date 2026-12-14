@@ -1,10 +1,10 @@
 spring:
   datasource:
     hikari:
-      maximum-pool-size: 30
-      minimum-idle: 3
+      maximum-pool-size: 4
+      minimum-idle: 1
       idle-timeout: 100
-      connection-timeout: 10000
+      connection-timeout: 1000
 
 application:
   accepted-registry-hosts:

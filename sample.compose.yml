@@ -31,6 +31,20 @@ services:
       DID_SDJWT_VERIFICATION_METHOD: ${DID_SDJWT_VERIFICATION_METHOD}
       SDJWT_KEY: ${SDJWT_KEY}
 
+      # OAuth Configuration - used by both management & monitoring endpoints
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: "https://www.my.oauth.server.example.com" # This must be the URI of your OAuth server - for example keycloak
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWSALGORITHMS: ES256,Ed25519 # Choose accepted algorithms for OAuth JWT
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_AUDIENCES: "https://www.my.issuer.example.com"
+
+
+      # Securing management endpoints
+      OAUTH_RESOURCE_SERVER_ENABLED: "true"
+      DPOP_RESOURCE_SERVER_ENABLED: "true"
+
+      # Securing monitoring endpoints
+      MONITORING_OAUTH_RESOURCE_SERVER_ENABLED: "true"
+      MONITORING_DPOP_RESOURCE_SERVER_ENABLED: "true"
+
       # Environment specific values. Please consult the main manual
       SWIYU_STATUS_REGISTRY_TOKEN_URL: ${SWIYU_STATUS_REGISTRY_TOKEN_URL}
       SWIYU_STATUS_REGISTRY_API_URL: ${SWIYU_STATUS_REGISTRY_API_URL}
