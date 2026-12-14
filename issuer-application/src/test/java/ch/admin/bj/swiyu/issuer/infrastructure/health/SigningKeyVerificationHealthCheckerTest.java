@@ -14,16 +14,17 @@ import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jose.jwk.gen.OctetKeyPairGenerator;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.Status;
 
 import java.text.ParseException;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -31,6 +32,8 @@ import static org.mockito.Mockito.when;
  * Unit tests for shared abstract signing key verification health checker logic.
  */
 class SigningKeyVerificationHealthCheckerTest {
+
+    private static final String VERIFICATION_METHOD = "did:example:123#key-1";
 
     private KeyResolver keyResolver;
     private JwsSignatureFacade jwsSignatureFacade;
@@ -41,90 +44,69 @@ class SigningKeyVerificationHealthCheckerTest {
         keyResolver = Mockito.mock(KeyResolver.class);
         jwsSignatureFacade = Mockito.mock(JwsSignatureFacade.class);
         properties = new SdjwtProperties();
-        properties.setVerificationMethod("did:example:123#key-1");
+        properties.setVerificationMethod(VERIFICATION_METHOD);
 
-        // Provide a mock JWK for DID resolution (public EC key)
+        // Default signer for tests that do not provide one explicitly
         var ecKey = new ECKeyGenerator(Curve.P_256).keyID("test-key").generate();
-        when(keyResolver.resolveKey("did:example:123#key-1")).thenReturn(JWK.parse(ecKey.toPublicJWK().toJSONString()));
-
-        // Provide a signer that can sign ES256
-        JWSSigner signer = new ECDSASigner(ecKey.toECPrivateKey());
-        when(jwsSignatureFacade.createSigner(any(), any())).thenReturn(signer);
+        when(jwsSignatureFacade.createSigner(any(), any())).thenReturn(new ECDSASigner(ecKey.toECPrivateKey()));
     }
 
-    @Test
-    void performCheck_successfulVerification_setsUpStatus() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("successfulVerifications")
+    void performCheck_successfulVerification_setsUpStatus(JWK resolvedKey, JWSSigner signer) throws KeyStrategyException {
+        when(keyResolver.resolveKey(VERIFICATION_METHOD)).thenReturn(resolvedKey);
+        when(jwsSignatureFacade.createSigner(any(), any())).thenReturn(signer);
+
+        var result = performCheck(VERIFICATION_METHOD);
+
+        assertEquals(Status.UP, result.getStatus());
+        assertEquals(VERIFICATION_METHOD, result.getDetails().get("signingKeyVerificationMethod"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("failingVerifications")
+    void performCheck_failingVerification_setsDownStatus(String verificationMethod, JWK resolvedKey,
+                                                         String detailKey, String expectedDetail) {
+        when(keyResolver.resolveKey(verificationMethod)).thenReturn(resolvedKey);
+
+        var result = performCheck(verificationMethod);
+
+        assertEquals(Status.DOWN, result.getStatus());
+        assertEquals(expectedDetail, result.getDetails().get(detailKey));
+    }
+
+    private Health performCheck(String verificationMethod) {
+        properties.setVerificationMethod(verificationMethod);
         var checker = new TestChecker(keyResolver, jwsSignatureFacade, properties);
         Health.Builder builder = Health.up(); // initial state, will be overridden
         checker.performCheck(builder);
-        var result = builder.build();
-        assertEquals(Status.UP, result.getStatus());
-        assertTrue(result.getDetails().containsKey("signingKeyVerificationMethod"));
-        assertEquals("did:example:123#key-1", result.getDetails().get("signingKeyVerificationMethod"));
+        return builder.build();
     }
 
-    @Test
-    void performCheck_failedDidResolution_setsDownStatus() {
-        properties.setVerificationMethod("did:example:unknown#k1");
-        when(keyResolver.resolveKey("did:example:unknown#k1")).thenReturn(null); // simulate failure
-        var checker = new TestChecker(keyResolver, jwsSignatureFacade, properties);
-        Health.Builder builder = Health.up();
-        checker.performCheck(builder);
-        var result = builder.build();
-        assertEquals(Status.DOWN, result.getStatus());
-        assertTrue(result.getDetails().containsKey("failedDids"));
-        assertEquals("did:example:unknown#k1", result.getDetails().get("failedDids"));
-    }
-
-    @Test
-    void performCheck_successfulEd25519Verification_setsUpStatus() throws JOSEException, KeyStrategyException, ParseException {
+    private static Stream<Arguments> successfulVerifications() throws JOSEException, ParseException {
+        var ecKey = new ECKeyGenerator(Curve.P_256).keyID("test-key").generate();
         var ed25519Key = new OctetKeyPairGenerator(Curve.Ed25519).keyID("test-ed25519-key").generate();
-        when(keyResolver.resolveKey("did:example:123#key-1"))
-                .thenReturn(JWK.parse(ed25519Key.toPublicJWK().toJSONString()));
-        when(jwsSignatureFacade.createSigner(any(), any())).thenReturn(new Ed25519Signer(ed25519Key));
 
-        var checker = new TestChecker(keyResolver, jwsSignatureFacade, properties);
-        Health.Builder builder = Health.up();
-        checker.performCheck(builder);
-        var result = builder.build();
-
-        assertEquals(Status.UP, result.getStatus());
-        assertEquals("did:example:123#key-1", result.getDetails().get("signingKeyVerificationMethod"));
+        return Stream.of(
+                Arguments.of(JWK.parse(ecKey.toPublicJWK().toJSONString()),
+                        new ECDSASigner(ecKey.toECPrivateKey())),
+                Arguments.of(JWK.parse(ed25519Key.toPublicJWK().toJSONString()),
+                        new Ed25519Signer(ed25519Key))
+        );
     }
 
-    @Test
-    void performCheck_verificationFailure_setsDownStatus() throws JOSEException, KeyStrategyException, ParseException {
-        // The JWK returned by DID resolution does not match the key used for signing
+    private static Stream<Arguments> failingVerifications() throws JOSEException, ParseException {
         var otherEcKey = new ECKeyGenerator(Curve.P_256).keyID("other-key").generate();
-        when(keyResolver.resolveKey("did:example:123#key-1"))
-                .thenReturn(JWK.parse(otherEcKey.toPublicJWK().toJSONString()));
-
-        var checker = new TestChecker(keyResolver, jwsSignatureFacade, properties);
-        Health.Builder builder = Health.up();
-        checker.performCheck(builder);
-        var result = builder.build();
-
-        assertEquals(Status.DOWN, result.getStatus());
-        assertEquals("Verification failed for did:example:123#key-1",
-                result.getDetails().get("signingKeyVerificationMethod"));
-    }
-
-    @Test
-    void performCheck_unsupportedKeyType_setsDownStatus() throws JOSEException, ParseException {
         var rsaKey = new RSAKeyGenerator(2048).keyID("test-rsa-key").generate();
-        when(keyResolver.resolveKey("did:example:123#key-1"))
-                .thenReturn(JWK.parse(rsaKey.toPublicJWK().toJSONString()));
+        var unknownMethod = "did:example:unknown#k1";
 
-        var checker = new TestChecker(keyResolver, jwsSignatureFacade, properties);
-        Health.Builder builder = Health.up();
-        checker.performCheck(builder);
-        var result = builder.build();
-
-        assertEquals(Status.DOWN, result.getStatus());
-        var error = result.getDetails().get("error");
-        assertNotNull(error);
-        assertTrue(error.toString().contains("Unsupported signing key type"));
-        assertEquals("did:example:123#key-1", result.getDetails().get("signingKeyVerificationMethod"));
+        return Stream.of(
+                Arguments.of(unknownMethod, null, "failedDids", unknownMethod),
+                Arguments.of(VERIFICATION_METHOD, JWK.parse(otherEcKey.toPublicJWK().toJSONString()),
+                        "signingKeyVerificationMethod", "Verification failed for " + VERIFICATION_METHOD),
+                Arguments.of(VERIFICATION_METHOD, JWK.parse(rsaKey.toPublicJWK().toJSONString()),
+                        "error", "Unsupported signing key type RSA: expected EC or OKP (Ed25519)")
+        );
     }
 
     // Concrete minimal subclass to expose performCheck
@@ -134,4 +116,3 @@ class SigningKeyVerificationHealthCheckerTest {
         }
     }
 }
-
