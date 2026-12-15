@@ -40,6 +40,12 @@ public class WebhookEventProcessor {
         this.webhookRequestAuthenticator = webhookRequestAuthenticator;
     }
 
+    private static void logDeliveryFailure(String callbackUri, Exception e) {
+        // Note: If delivery failed we will keep retrying to send the message ad-infinitum.
+        // This is intended behaviour as we have to guarantee an at-least-once delivery.
+        log.warn("Callback to {} failed with status code with message {}", callbackUri, e.getMessage());
+    }
+
     /**
      * Periodically processes all pending callback events and sends them to the configured callback URI.
      * Events are deleted from the database after successful delivery.
@@ -94,12 +100,6 @@ public class WebhookEventProcessor {
                 .block();
 
         callbackEventRepository.delete(event);
-        log.info("Successfully sent callback event {} to {}", event.getId(), callbackUri);
-    }
-
-    private static void logDeliveryFailure(String callbackUri, Exception e) {
-        // Note: If delivery failed we will keep retrying to send the message ad-infinitum.
-        // This is intended behaviour as we have to guarantee an at-least-once delivery.
-        log.error("Callback to {} failed with status code with message {}", callbackUri, e.getMessage());
+        log.debug("Successfully sent callback event {} to {}", event.getId(), callbackUri);
     }
 }

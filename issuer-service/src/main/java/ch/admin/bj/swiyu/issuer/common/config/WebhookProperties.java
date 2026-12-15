@@ -6,7 +6,6 @@ import jakarta.annotation.PostConstruct;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.NonNull;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.StringUtils;
 
@@ -33,19 +32,9 @@ public class WebhookProperties {
     @Nullable
     private String callbackUri;
 
-    /**
-     * @deprecated use {@link Auth#getBasic()} ({@code webhook.auth.basic.header/value}) instead.
-     * Kept for backwards compatible YAML based configuration.
-     */
-    @Deprecated
     @Nullable
     private String apiKeyHeader;
-
-    /**
-     * @deprecated use {@link Auth#getBasic()} ({@code webhook.auth.basic.header/value}) instead.
-     * Kept for backwards compatible YAML based configuration.
-     */
-    @Deprecated
+    
     @Nullable
     private String apiKeyValue;
 
