@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [NEXT]
+
+### Added
+
+- Add `ACCEPTED_REGISTRY_HOSTS` environment variable to override `application.accepted-registry-hosts`
+  with a comma-separated list (replaces the whole list; the default is the production swiyu registry hosts).
+
+### Changed
+
+### Fixed
+
+
 ## [5.2.2] - 2026-12-15
 
 ### Fixed

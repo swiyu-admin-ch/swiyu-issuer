@@ -34,6 +34,10 @@ services:
       # Environment specific values. Please consult the main manual
       SWIYU_STATUS_REGISTRY_TOKEN_URL: ${SWIYU_STATUS_REGISTRY_TOKEN_URL}
       SWIYU_STATUS_REGISTRY_API_URL: ${SWIYU_STATUS_REGISTRY_API_URL}
+      # Accepted registry hosts. Replaces the whole list from application.yml (lists are not merged).
+      # Same production hosts plus the swiyu-int.admin.ch equivalents.
+      # Only use the `swiyu-int.admin.ch` values for the sandbox environment! For PROD the `swiyu-int.admin.ch` URLs must be removed
+      ACCEPTED_REGISTRY_HOSTS: "${ACCEPTED_REGISTRY_HOSTS:-trust-reg.trust-infra.swiyu.admin.ch,status-reg.trust-infra.swiyu.admin.ch,identifier-reg.trust-infra.swiyu.admin.ch,trust-reg.trust-infra.swiyu-int.admin.ch,status-reg.trust-infra.swiyu-int.admin.ch,identifier-reg.trust-infra.swiyu-int.admin.ch}"
 
       # Default settings for the application. Only change these if you know what you are doing
       LOGGING_LEVEL_CH_ADMIN_BJ_SWIYU: DEBUG
