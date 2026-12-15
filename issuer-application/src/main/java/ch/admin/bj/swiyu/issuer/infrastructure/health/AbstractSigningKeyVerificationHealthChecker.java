@@ -11,7 +11,9 @@ import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.JWSVerifier;
 import com.nimbusds.jose.crypto.ECDSAVerifier;
+import com.nimbusds.jose.crypto.Ed25519Verifier;
 import com.nimbusds.jose.jwk.JWK;
+import com.nimbusds.jose.jwk.KeyType;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import org.springframework.boot.health.contributor.Health;
@@ -79,9 +81,7 @@ public abstract class AbstractSigningKeyVerificationHealthChecker<T extends Sign
     }
 
     private boolean verifySignature(SignedJWT signedJwt, JWK jwk) throws JOSEException {
-        JWK publicKey = jwk.toECKey();
-
-        JWSVerifier verifier = new ECDSAVerifier(publicKey.toECKey());
+        JWSVerifier verifier = createVerifier(jwk);
         return signedJwt.verify(verifier);
     }
 
@@ -94,6 +94,26 @@ public abstract class AbstractSigningKeyVerificationHealthChecker<T extends Sign
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /**
+     * Creates a {@link JWSVerifier} matching the key type of the given JWK.
+     *
+     * @param jwk The JWK containing the public key
+     * @return A verifier able to verify signatures made with the corresponding key
+     * @throws JOSEException if the key type is unsupported or the key is malformed
+     *         (for example an OKP key that does not use the Ed25519 curve)
+     */
+    private static JWSVerifier createVerifier(JWK jwk) throws JOSEException {
+        KeyType keyType = jwk.getKeyType();
+
+        if (KeyType.OKP.equals(keyType)) {
+            return new Ed25519Verifier(jwk.toOctetKeyPair());
+        }
+        if (KeyType.EC.equals(keyType)) {
+            return new ECDSAVerifier(jwk.toECKey());
+        }
+        throw new JOSEException("Unsupported signing key type " + keyType + ": expected EC or OKP (Ed25519)");
     }
 }
 
