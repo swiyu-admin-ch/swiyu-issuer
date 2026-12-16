@@ -137,12 +137,12 @@ configs:
               "jwk"
             ],
             "credential_signing_alg_values_supported": [
-              "ES256"
+              "ES256", "Ed25519"
             ],
             "proof_types_supported": {
               "jwt": {
                 "proof_signing_alg_values_supported": [
-                  "ES256"
+                  "ES256", "Ed25519"
                 ]
               }
             },
