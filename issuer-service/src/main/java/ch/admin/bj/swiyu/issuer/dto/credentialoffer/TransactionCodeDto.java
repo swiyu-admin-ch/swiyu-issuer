@@ -19,7 +19,7 @@ import lombok.NoArgsConstructor;
 @Schema(name = "tx_code")
 public class TransactionCodeDto {
     @JsonProperty("input_mode")
-    @Schema(description = "OPTIONAL String specifying the input character set. Currently only possible value is numeric (only digits)", defaultValue = "numeric")
+    @Schema(description = "OPTIONAL String specifying the input character set. Possible values are numeric (only digits) and text (any characters).", defaultValue = "numeric")
     @Builder.Default
     String inputMode = "numeric";
     @JsonProperty("length")
