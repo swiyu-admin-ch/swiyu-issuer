@@ -8,7 +8,7 @@ import org.springframework.validation.annotation.Validated;
 @Data
 @ConfigurationProperties(prefix = "application.security.monitoring")
 public class MonitoringEndpointSecurityProperties {
-    
+
     /**
      * Flag controlling that usage of oauth resource server is enforced.
      * When not set and no OAuth is configured the management endpoints are unprotected
@@ -18,7 +18,6 @@ public class MonitoringEndpointSecurityProperties {
      * Whether the management API additionally accepts DPoP-bound access tokens (RFC 9449)
      * alongside Bearer tokens. Requires the authorization server to issue DPoP-bound
      * tokens (cnf.jkt claim, or cnf.jkt in the introspection response for opaque tokens).
-     * Disabled by default to preserve backwards compatible Bearer-only behavior.
      */
     private boolean dpopResourceServerEnabled;
 }

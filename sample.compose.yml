@@ -36,7 +36,6 @@ services:
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWSALGORITHMS: ES256,Ed25519 # Choose accepted algorithms for OAuth JWT
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_AUDIENCES: "https://www.my.issuer.example.com"
 
-
       # Securing management endpoints
       OAUTH_RESOURCE_SERVER_ENABLED: "true"
       DPOP_RESOURCE_SERVER_ENABLED: "true"
