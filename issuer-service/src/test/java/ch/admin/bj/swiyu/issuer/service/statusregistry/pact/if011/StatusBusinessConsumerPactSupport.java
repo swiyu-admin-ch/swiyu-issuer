@@ -28,7 +28,7 @@ final class StatusBusinessConsumerPactSupport {
             + BUSINESS_ENTITY_ID + "/status-list-entries/";
     static final String COLLECTION_PATH_V2 = "/api/v2/status/business-entities/"
             + BUSINESS_ENTITY_ID + "/status-list-entries/";
-    
+
     static final String UPDATE_PATH_V2 = COLLECTION_PATH_V2 + STATUS_REGISTRY_ENTRY_ID;
     static final String STATUS_REGISTRY_URL =
             "https://status-registry.example.ch/api/v1/statuslist/" + STATUS_REGISTRY_ENTRY_ID + ".jwt";
@@ -63,6 +63,7 @@ final class StatusBusinessConsumerPactSupport {
         return new StatusRegistryClient(
                 statusApis._1(),
                 statusApis._2(),
+                statusApis._1().getApiClient().getWebClient(),
                 swiyuProperties,
                 mock(UrlRewriteProperties.class),
                 mock(ApplicationProperties.class));
