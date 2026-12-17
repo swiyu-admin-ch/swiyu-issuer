@@ -50,6 +50,7 @@ final class StatusRegistryDataConsumerPactSupport {
         return new StatusRegistryClient(
                 new StatusB2BApi(apiClient),
                 new StatusB2BV2Api(apiClient),
+                apiClient.getWebClient(),
                 mock(SwiyuProperties.class),
                 urlRewriteProperties,
                 applicationProperties);
