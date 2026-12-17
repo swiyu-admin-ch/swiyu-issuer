@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Status Registry Token is no longer required to read the public status read endpoint, allowing an issuer configuration
+  with Trust Statements but without Status Lists `(#1674)`
 
 ## [5.2.2] - 2026-12-15
 
@@ -76,9 +78,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 # [5.1.1] - 2026-11-25
 
 ## Security
+
 - Updated Java 25 base image (`eclipse-temurin`) to **`jdk-25.0.5.1+2`** (`25.0.5.1`).
-  - Fixes **CVE-2026-114938** (Java4Shell / AVX-512 Base64 intrinsic memory corruption vulnerability) .
-  - Supersedes the temporary JVM workaround (`-XX:-UseBASE64Intrinsics`), which can now be removed from deployment configurations.
+- Fixes **CVE-2026-114938** (Java4Shell / AVX-512 Base64 intrinsic memory corruption vulnerability) .
+    - Supersedes the temporary JVM workaround (`-XX:-UseBASE64Intrinsics`), which can now be removed from deployment
+      configurations.
 
 ## [5.1.0] - 2026-11-10
 

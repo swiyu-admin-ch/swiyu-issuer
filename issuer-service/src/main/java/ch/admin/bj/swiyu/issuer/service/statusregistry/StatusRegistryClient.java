@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
@@ -34,6 +35,7 @@ public class StatusRegistryClient {
 
     private final StatusB2BApi statusB2BApi;
     private final StatusB2BV2Api statusB2BV2Api;
+    private final WebClient statusListWebClient;
     private final SwiyuProperties swiyuProperties;
     private final UrlRewriteProperties urlRewriteProperties;
     private final ApplicationProperties applicationProperties;
@@ -147,7 +149,6 @@ public class StatusRegistryClient {
      */
     public String resolveStatusList(String uri) {
         var rewrittenUrl = urlRewriteProperties.getRewrittenUrl(uri);
-        var statusListWebClient = apiClient().getWebClient();
         log.debug("HTTP Request after url rewrite to status list from {}", rewrittenUrl);
         try {
             // check if https request otherwise throw exception
