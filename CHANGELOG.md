@@ -9,12 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `ACCEPTED_REGISTRY_HOSTS` environment variable to override `application.accepted-registry-hosts`
+  with a comma-separated list (replaces the whole list; the default is the production swiyu registry hosts).
+
 ### Changed
 
 ### Fixed
 
 - Status Registry Token is no longer required to read the public status read endpoint, allowing an issuer configuration
   with Trust Statements but without Status Lists `(#1674)`
+
+## [5.2.2] - 2026-12-15
+
+### Fixed
+- Signing key verification health checks now verify Ed25519 (`OKP`) signatures instead of assuming an EC key, so Ed25519
+  configurations no longer report the health indicator as `DOWN` (#1729)
+
+## [5.2.1] - 2026-12-11
+
+### Fixed
+- Securosys Primus HSM Ed25519 keys (non-`EdECPrivateKey` implementations) are no longer rejected as "Unsupported key type" by upgrade to generic-java-lib 3.5.2
+
 
 ## [5.2.0] - 2026-12-08
 
