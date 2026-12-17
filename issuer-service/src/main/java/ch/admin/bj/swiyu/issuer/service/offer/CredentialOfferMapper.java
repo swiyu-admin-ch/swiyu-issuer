@@ -9,23 +9,17 @@ import ch.admin.bj.swiyu.issuer.dto.credentialofferstatus.CredentialStatusTypeDt
 import ch.admin.bj.swiyu.issuer.dto.credentialofferstatus.UpdateCredentialStatusRequestTypeDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialofferstatus.UpdateStatusResponseDto;
 import ch.admin.bj.swiyu.issuer.dto.renewal.RenewalResponseDto;
-import ch.admin.bj.swiyu.statuslist.dto.TokenStatusListReferenceDto;
 import lombok.experimental.UtilityClass;
-
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.util.CollectionUtils;
 import org.springframework.web.util.UriUtils;
-
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
-import java.net.URLEncoder;
-import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -194,7 +188,11 @@ public class CredentialOfferMapper {
 
         TransactionCodeDto txCode = null;
         if (StringUtils.isNotEmpty(credentialOffer.getTxCode())) {
-            txCode = new TransactionCodeDto(null, credentialOffer.getTxCode().length(), credentialOffer.getTxCodeDescription());
+            txCode = new TransactionCodeDto(
+                    StringUtils.defaultIfEmpty(credentialOffer.getTxCodeInputMode(),
+                            TransactionCodeConfigDto.INPUT_MODE_NUMERIC),
+                    credentialOffer.getTxCode().length(),
+                    credentialOffer.getTxCodeDescription());
         }
         var grants = new GrantsDto(new PreAuthorizedCodeGrantDto(credentialOffer.getPreAuthorizedCode(), txCode));
         var credentialIssuer = getCredentialIssuer(props, credentialOffer);
