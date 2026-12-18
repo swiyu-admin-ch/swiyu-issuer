@@ -1729,6 +1729,8 @@ components:
           example:
             use_tx_code: "true"
             description: Code sent by SMS to +41 000 000 00 00
+            length: 6
+            input_mode: numeric
       required:
       - metadata_credential_supported_id
     CreateCredentialRequest:
@@ -2573,6 +2575,15 @@ components:
           format: int32
           default: 6
           description: Integer specifying the length of the Transaction Code.
+        input_mode:
+          type: string
+          default: numeric
+          description: String specifying the input character set of the Transaction
+            Code. Possible values are `numeric` (only digits) and `text` (any characters).
+          enum:
+          - numeric
+          - text
+          pattern: numeric|text
     UpdateCredentialOfferRequestV2:
       type: object
       description: "Update credential offer, mostly used in deferred flow."

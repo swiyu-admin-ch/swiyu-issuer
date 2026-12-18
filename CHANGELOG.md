@@ -9,9 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `ACCEPTED_REGISTRY_HOSTS` environment variable to override `application.accepted-registry-hosts`
+  with a comma-separated list (replaces the whole list; the default is the production swiyu registry hosts).
+- Add the optional `tx_code_config.input_mode` property to configure the transaction code input character set
+  `numeric` (default) or `text`. The value is stored and forwarded as `tx_code.input_mode` to the wallet. `(#1640)`
+
 ### Changed
 
+- Update the PostgreSQL image in `sample.compose.yml` to `postgres:19-alpine` (latest stable) (#1653)
+
 ### Fixed
+
+- Status Registry Token is no longer required to read the public status read endpoint, allowing an issuer configuration
+  with Trust Statements but without Status Lists `(#1674)`
+
+## [5.2.2] - 2026-12-15
+
+### Fixed
+- Signing key verification health checks now verify Ed25519 (`OKP`) signatures instead of assuming an EC key, so Ed25519
+  configurations no longer report the health indicator as `DOWN` (#1729)
+
+## [5.2.1] - 2026-12-11
+
+### Fixed
+- Securosys Primus HSM Ed25519 keys (non-`EdECPrivateKey` implementations) are no longer rejected as "Unsupported key type" by upgrade to generic-java-lib 3.5.2
+
 
 ## [5.2.0] - 2026-12-08
 
@@ -60,9 +82,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 # [5.1.1] - 2026-11-25
 
 ## Security
+
 - Updated Java 25 base image (`eclipse-temurin`) to **`jdk-25.0.5.1+2`** (`25.0.5.1`).
-  - Fixes **CVE-2026-114938** (Java4Shell / AVX-512 Base64 intrinsic memory corruption vulnerability) .
-  - Supersedes the temporary JVM workaround (`-XX:-UseBASE64Intrinsics`), which can now be removed from deployment configurations.
+- Fixes **CVE-2026-114938** (Java4Shell / AVX-512 Base64 intrinsic memory corruption vulnerability) .
+    - Supersedes the temporary JVM workaround (`-XX:-UseBASE64Intrinsics`), which can now be removed from deployment
+      configurations.
 
 ## [5.1.0] - 2026-11-10
 
