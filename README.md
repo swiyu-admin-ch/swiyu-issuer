@@ -300,7 +300,7 @@ The Generic Issuer service is configured using environment variables.
 | OPENID_CONFIG_FILE                               | JSON file containing the OpenID Connect Configuration of the Issuer. Placeholder replacement is done as described in Config File Placeholders                                                                                                                                                                                                                                                                                                                 |
 | METADATA_CONFIG_FILE                             | The OID4VCI Metadata as a json. Placeholder replacement is done as described in Config File Placeholders. For details on the OID4VCI Metadata consult the OID4VCI Specification.                                                                                                                                                                                                                                                                              |
 | SDJWT_KEY (Optional - See HSM)                   | The private key used to sign SD-JWT Credentials. The matching public key must be published on the base registry for verification. - Not recommended.                                                                                                                                                                                                                                                                                                          |
-| DID_SDJWT_VERIFICATION_METHOD                    | The full DID with fragment as used to find the public key for sd-jwt VCs in the DID Document. eg: `did:webvh:<base-registry-url>:<issuer_uuid>#<sd-jwt-public-key-fragment>`                                                                                                                                                                                                                                                                                    |
+| DID_SDJWT_VERIFICATION_METHOD                    | The full DID with fragment as used to find the public key for sd-jwt VCs in the DID Document. eg: `did:webvh:<base-registry-url>:<issuer_uuid>#<sd-jwt-public-key-fragment>`                                                                                                                                                                                                                                                                                  |
 | MIN_DEFERRED_OFFER_WAITING_SECONDS               | For the deferred flow. Polling interval for the deferred flow. Defines how long a wallet should wait after receiving the transaction_id until it tries to fetch the actual credential. This value will be shown as `interval` in the deferred response.                                                                                                                                                                                                       |
 | DEFERRED_OFFER_VALIDITY_SECONDS                  | For the deferred flow. Defines how long (in seconds) an offer can be in the deferred / ready state until it is expired.                                                                                                                                                                                                                                                                                                                                       |
 | URL_REWRITE_MAPPING                              | Json object for url replacements during rest client call. Key represents the original url and value the one which should be used instead (e.g. {"https://mysample1.ch":"https://somethingdiffeerent1.ch"})                                                                                                                                                                                                                                                    |
@@ -314,7 +314,7 @@ The Generic Issuer service is configured using environment variables.
 | Variable                                             | Description                                                                                                                                                                                                 | Default  |
 |:-----------------------------------------------------|:------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|:---------|
 | STATUS_LIST_KEY                                      | Private Signing Key for the status list vc, the matching public key should be published on the base registry                                                                                                | _(none)_ |
-| DID_STATUS_LIST_VERIFICATION_METHOD                  | Verification Method (id of the public key as in did doc) of the public part of the status list signing key. Contains the whole did:webvh:....#keyFragment                                                     | _(none)_ |
+| DID_STATUS_LIST_VERIFICATION_METHOD                  | Verification Method (id of the public key as in did doc) of the public part of the status list signing key. Contains the whole did:webvh:....#keyFragment                                                   | _(none)_ |
 | SWIYU_PARTNER_ID                                     | Your business partner id. This is provided by the swiyu portal.                                                                                                                                             | _(none)_ |
 | SWIYU_STATUS_REGISTRY_API_URL                        | The api url to use for requests to the status registry api. This is provided by the swiyu portal.                                                                                                           | _(none)_ |
 | SWIYU_STATUS_REGISTRY_TOKEN_URL                      | The token url to get authentication to use the status registry api. This is provided by the swiyu portal.                                                                                                   | _(none)_ |
@@ -331,13 +331,13 @@ The Trust Registry sidechannel allows the issuer to fetch and cache Identity Tru
 Issuance Authorization Trust Statements (piaTS) from the swiyu Trust Registry. This feature is **optional** –
 if `SWIYU_TRUST_REGISTRY_API_URL` is not set, trust statement caching is disabled.
 
-| Variable                                       | Description                                                                                                                                                                                                                                                                                                                                                                                                                         | Default  |
-|:-----------------------------------------------|:------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|:---------|
-| SWIYU_TRUST_REGISTRY_API_URL                   | Trust registry API URL (read-only, IF-007). If set, the issuer can fetch its own trust statements. Currently intended for testing purposes only. If not set, trust statement caching is disabled.                                                                                                                                                                                                                                   | _(none)_ |                                                                         | _(none)_ |
-| SWIYU_TRUST_REGISTRY_MAX_CACHE_SIZE            | Maximum number of distinct issuer DIDs to cache trust statements for. Prevents unbounded memory growth.                                                                                                                                                                                                                                                                                                                             | `1000`   |
-| SWIYU_TRUST_REGISTRY_CLOCK_SKEW_BUFFER_SECONDS | Buffer in seconds subtracted from the JWT `exp` claim before caching. Ensures that served statements are still valid when received by downstream consumers, accounting for clock skew and network latency.                                                                                                                                                                                                                          | `60`     |
-| SWIYU_TRUST_REGISTRY_MAX_CACHE_TTL_SECONDS     | Optional hard upper bound for the trust statement cache TTL in seconds. When set, the effective TTL is `min(exp-based TTL, max-cache-ttl-seconds)`. Recommended: set to the same value as `PUBLIC_KEY_CACHE_TTL_MILLI` (converted to seconds) to avoid serving trust statements whose referenced DID key has already been rotated out of the public key cache. If not set, the TTL is derived exclusively from the JWT `exp` claim. | _(none)_ |
-| ACCEPTED_REGISTRY_HOSTS                         | Comma-separated list of registry hosts allowed for trust statement JWT validation. Used as an allowlist, e.g. when resolving attestation provider / registry keys. Setting this variable replaces the whole default list (lists are not merged). Example for the sandbox environment: `trust-reg.trust-infra.swiyu.admin.ch,status-reg.trust-infra.swiyu.admin.ch,identifier-reg.trust-infra.swiyu.admin.ch,trust-reg.trust-infra.swiyu-int.admin.ch,status-reg.trust-infra.swiyu-int.admin.ch,identifier-reg.trust-infra.swiyu-int.admin.ch`. | `trust-reg.trust-infra.swiyu.admin.ch,status-reg.trust-infra.swiyu.admin.ch,identifier-reg.trust-infra.swiyu.admin.ch` |
+| Variable                                       | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Default                                                                                                                |
+|:-----------------------------------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|:-----------------------------------------------------------------------------------------------------------------------|
+| SWIYU_TRUST_REGISTRY_API_URL                   | Trust registry API URL (read-only, IF-007). If set, the issuer can fetch its own trust statements. Currently intended for testing purposes only. If not set, trust statement caching is disabled.                                                                                                                                                                                                                                                                                                                                              | _(none)_                                                                                                               |                                                                         | _(none)_ |
+| SWIYU_TRUST_REGISTRY_MAX_CACHE_SIZE            | Maximum number of distinct issuer DIDs to cache trust statements for. Prevents unbounded memory growth.                                                                                                                                                                                                                                                                                                                                                                                                                                        | `1000`                                                                                                                 |
+| SWIYU_TRUST_REGISTRY_CLOCK_SKEW_BUFFER_SECONDS | Buffer in seconds subtracted from the JWT `exp` claim before caching. Ensures that served statements are still valid when received by downstream consumers, accounting for clock skew and network latency.                                                                                                                                                                                                                                                                                                                                     | `60`                                                                                                                   |
+| SWIYU_TRUST_REGISTRY_MAX_CACHE_TTL_SECONDS     | Optional hard upper bound for the trust statement cache TTL in seconds. When set, the effective TTL is `min(exp-based TTL, max-cache-ttl-seconds)`. Recommended: set to the same value as `PUBLIC_KEY_CACHE_TTL_MILLI` (converted to seconds) to avoid serving trust statements whose referenced DID key has already been rotated out of the public key cache. If not set, the TTL is derived exclusively from the JWT `exp` claim.                                                                                                            | _(none)_                                                                                                               |
+| ACCEPTED_REGISTRY_HOSTS                        | Comma-separated list of registry hosts allowed for trust statement JWT validation. Used as an allowlist, e.g. when resolving attestation provider / registry keys. Setting this variable replaces the whole default list (lists are not merged). Example for the sandbox environment: `trust-reg.trust-infra.swiyu.admin.ch,status-reg.trust-infra.swiyu.admin.ch,identifier-reg.trust-infra.swiyu.admin.ch,trust-reg.trust-infra.swiyu-int.admin.ch,status-reg.trust-infra.swiyu-int.admin.ch,identifier-reg.trust-infra.swiyu-int.admin.ch`. | `trust-reg.trust-infra.swiyu.admin.ch,status-reg.trust-infra.swiyu.admin.ch,identifier-reg.trust-infra.swiyu.admin.ch` |
 
 #### Refresh functionality
 
@@ -498,8 +498,8 @@ you do this depends on the image variant you deploy (see
 > one and no `key_id` is set, a matching entry from the configured signing keys is used. If none matches, the request
 > fails, unless `ALLOW_DEFAULT_HSM_KEY_FALLBACK=true` is set, in which case the default HSM key is used.
 
-| Name                           | Description                                                                                                                                                                                                                                               |
-|--------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Name                           | Description                                                                                                                                                                                                                                                                                                                                                                     |
+|--------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | ALLOW_DEFAULT_HSM_KEY_FALLBACK | (Default: false) Sign with the default HSM key when a `configuration_override` has its own `verification_method` but no `key_id`, and no configured signing key matches. Only enable if that `verification_method` references the public key of the default HSM key in the DID document. Otherwise the issued credentials, status lists and signed metadata cannot be verified. |
 
 ### Config Files
@@ -542,7 +542,7 @@ In our deployment we can set the value by adding in the environment variable
 
 > The paths specified below are referring to the json structure of the credential issuer metadata as specified in
 >
-the [OpenID4VCI specification](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0-ID1.html#section-11.2.3)
+> the [OpenID4VCI specification](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0-ID1.html#section-11.2.3)
 
 | Config path                                                                   | Allowed values                                                              | Required | Comment                                     |
 |-------------------------------------------------------------------------------|-----------------------------------------------------------------------------|----------|---------------------------------------------|
@@ -664,25 +664,28 @@ in [OpenAPI](openapi.yaml).
 
 Renewal requests are by default refused for credentials which are revoked or suspended. It is possible to use
 `ENABLE_SUSPENDED_RENEWAL` to allow suspended credentials to be renewed.
->[!NOTE]
->When using the `configuration_override` functionality during the renewal process, the override from the most recent renewal is used for the signed metadata. If no renewal has taken place yet, the initial override is used instead.
+> [!NOTE]
+> When using the `configuration_override` functionality during the renewal process, the override from the most recent
+renewal is used for the signed metadata. If no renewal has taken place yet, the initial override is used instead.
 
 > [!WARNING]
->If you use the `configuration_override` functionality, for example when using an HSM, make sure that the keys used in the configuration override from the last renewal or initial issuance are kept. Otherwise, the signed_metadata functionality may fail, potentially causing the entire renewal process to fail.
+> If you use the `configuration_override` functionality, for example when using an HSM, make sure that the keys used in
+the configuration override from the last renewal or initial issuance are kept. Otherwise, the signed_metadata
+functionality may fail, potentially causing the entire renewal process to fail.
 
 
 > [!WARNING]
->Allowing renewal of suspended credentials should be done only with great care.
+> Allowing renewal of suspended credentials should be done only with great care.
 All credentials are created initially with the valid state - this is the initial state of all status list indexes.
 When renewing a suspended credential it will be immediately be set to suspended. Until the data has reached the read
 status registry it can take up to 15 minutes. In this time holders have a valid credential, despite the status being
 suspended.
 >
 > To circumvent providing holders accidentally with valid credentials despite the credentials being suspended
-`credential_valid_from` can be used. Note that it should be set sufficiently far in the future, taking in account the
-rounding which takes place to provide herd anonymity.
-When using `credential_valid_from` for renewal, it should also be used when creating initial credential offers to
-prevent leaking the information that this is a renewed batch or that the holder was once suspended.
+> `credential_valid_from` can be used. Note that it should be set sufficiently far in the future, taking in account the
+> rounding which takes place to provide herd anonymity.
+> When using `credential_valid_from` for renewal, it should also be used when creating initial credential offers to
+> prevent leaking the information that this is a renewed batch or that the holder was once suspended.
 
 | Variable                               | Description                                                                                                                                             |
 |----------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -699,14 +702,13 @@ sequenceDiagram
     participant genIss as Generic Issuer
     participant busIss as Business Issuer
     participant stat@{ "type": "database", "alias": "Status Registry" }
-
-holder ->> genIss: call credential_endpoint
-genIss ->> genIss: Validate renewal request.<br>Reject when <br>BUSINESS_ISSUER_RENEWAL_API_ENDPOINT is not set<br>credential is revoked or<br>credential is suspended and ENABLE_SUSPENDED_RENEWAL=false
-genIss ->> busIss: Call BUSINESS_ISSUER_RENEWAL_API_ENDPOINT<br>with BUSINESS_ISSUER_RENEWAL_API_KEY_HEADER<br>and BUSINESS_ISSUER_RENEWAL_API_KEY_VALUE
-busIss ->> busIss: Decide on renewal
-busIss ->> genIss: Credential Data
-genIss -->> stat: (Only if Credential was already Suspended)<br>Suspend new Credentials
-genIss ->> holder: New credential batch
+    holder ->> genIss: call credential_endpoint
+    genIss ->> genIss: Validate renewal request.<br>Reject when <br>BUSINESS_ISSUER_RENEWAL_API_ENDPOINT is not set<br>credential is revoked or<br>credential is suspended and ENABLE_SUSPENDED_RENEWAL=false
+    genIss ->> busIss: Call BUSINESS_ISSUER_RENEWAL_API_ENDPOINT<br>with BUSINESS_ISSUER_RENEWAL_API_KEY_HEADER<br>and BUSINESS_ISSUER_RENEWAL_API_KEY_VALUE
+    busIss ->> busIss: Decide on renewal
+    busIss ->> genIss: Credential Data
+    genIss -->> stat: (Only if Credential was already Suspended)<br>Suspend new Credentials
+    genIss ->> holder: New credential batch
 ```
 
 ### Adding certificates to the image via the `certs` directory
@@ -986,9 +988,6 @@ example the:
   defined [here](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html#name-credential-endpoint)
 * new deferred credential endpoint
   defined [here](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html#name-deferred-credential-endpoin)
-
-These endpoints can be used if the custom header `SWIYU-API-Version=2` is set in the request. These endpoints are not
-yet pen-tested.
 
 The `tx_code_config` property and the `/management/api/credentials/v2/{credentialManagementId}` endpoint are also
 experimental; see [EXPERIMENTAL.md](./EXPERIMENTAL.md).
