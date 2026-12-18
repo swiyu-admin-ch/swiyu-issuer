@@ -45,7 +45,7 @@ ISS-->>-WALLET:
 
 Actor: Business Issuer
 
-> [!NOTE]  
+> [!NOTE]
 > In order to create an offer you first have to initialize a status list. Please store the `statusRegistryUrl` as it is
 > needed in later steps and will be referenced as `$STATUS_REGISTRY_URL`.
 
@@ -131,7 +131,7 @@ The response looks like this:
 }
 ```
 
-> [!NOTE]  
+> [!NOTE]
 > The `offer_deeplink` can then be passed to the wallet application as QR-Code, which will continue with the credential
 > process.
 > Please store the `management_id` as it is needed in later steps and will be referenced as `$MANAGEMENT_ID`.
@@ -357,7 +357,6 @@ It is not recommended to reuse your private keys to sign different credentials.
 curl -X 'POST' \
   'http://localhost:8080/oid4vci/api/credential' \
   -H 'accept: application/json' \
-  -H 'SWIYU-API-Version: 2' \
   -H 'Authorization: Bearer $ACCESS_TOKEN' \
   -H 'Content-Type: application/json' \
   -d '{

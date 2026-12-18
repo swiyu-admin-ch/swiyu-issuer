@@ -92,7 +92,7 @@ end
 
 Actor: Business Issuer
 
-> [!NOTE]  
+> [!NOTE]
 > In order to create an offer first you have to initialize a status list. Please store the `statusRegistryUrl` as it is
 > needed in later steps and will be referenced as `$STATUS_REGISTRY_URL`.
 
@@ -136,7 +136,7 @@ With the response:
 
 ### Create credential offer
 
-> [!NOTE]  
+> [!NOTE]
 > In order to create a deferred credential offer, you need to set `"deferred": true` in the `credential_metadata`.
 > In contrast to the normal credential offer, the `credential_subject_data` is not required in the request body, as it
 > can be set later, as the content might not be known beforehand (`"credential_subject_data": {}`).
@@ -177,7 +177,7 @@ The response will look like this:
 }
 ```
 
-> [!NOTE]  
+> [!NOTE]
 > The `offer_deeplink` can then be passed to the wallet application as QR-Code, which will continue with the credential
 > process.
 > Please store the `management_id` as it is needed in later steps and will be referenced as `$MANAGEMENT_ID`.
@@ -362,7 +362,7 @@ With response:
 
 ## Deferred Credential Issuance
 
-> [!WARNING]  
+> [!WARNING]
 > Please be careful with V2. This part is still under construction and not yet pentested and should not be used in a
 > production environment.
 
@@ -380,7 +380,6 @@ curl -X 'POST' \
   -H 'accept: application/json' \
   -H 'Content-Type: application/json' \
   -H 'Authorization: Bearer $ACCESS_TOKEN' \
-  -H 'SWIYU-API-Version: 2' \
   -d '{
     "credential_configuration_id": "university_example_sd_jwt",
     "proofs": {
@@ -455,7 +454,6 @@ curl -X 'POST' \git
   -H 'accept: application/json' \
   -H 'Content-Type: application/json' \
   -H 'Authorization: Bearer $ACCESS_TOKEN' \
-  -H 'SWIYU-API-Version: 2' \
   -d '{ "transaction_id": "$TRANSACTION_ID"}'
 ```
 
