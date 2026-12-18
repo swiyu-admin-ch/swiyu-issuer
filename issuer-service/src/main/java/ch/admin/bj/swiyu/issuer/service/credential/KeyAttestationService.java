@@ -91,7 +91,7 @@ public class KeyAttestationService {
     public AttestationJwt validateKeyAttestation(KeyAttestationRequirement attestationRequirement, String attestationJwt) {
         try {
             jwtValidator.getAndValidateResolutionUrl(attestationJwt);
-            AttestationJwt attestation = AttestationJwt.parseJwt(attestationJwt, applicationProperties.isSwissProfileVersioningEnforcement());
+            AttestationJwt attestation = AttestationJwt.parseJwt(attestationJwt, applicationProperties.isSwissProfileVersioningEnforcement(), jwtValidator);
             var trustedAttestationServices = applicationProperties.getTrustedAttestationProviders();
             attestation.throwIfNotTrustedAttestationProvider(trustedAttestationServices);
 

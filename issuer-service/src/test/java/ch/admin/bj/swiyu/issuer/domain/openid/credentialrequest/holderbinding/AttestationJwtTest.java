@@ -1,6 +1,8 @@
 package ch.admin.bj.swiyu.issuer.domain.openid.credentialrequest.holderbinding;
 
 import ch.admin.bj.swiyu.issuer.common.profile.SwissProfileVersions;
+import ch.admin.bj.swiyu.jwtvalidator.DidJwtValidator;
+import ch.admin.bj.swiyu.jwtvalidator.UrlRestriction;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -26,10 +28,13 @@ import java.text.ParseException;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class AttestationJwtTest {
+
+    static final DidJwtValidator VALIDATOR = new DidJwtValidator(new UrlRestriction(Set.of("example.com")));
 
     static final String DEFAULT_ISSUER = "did:webvh:scid:example.issuer";
     ECKey signingKey;
@@ -64,7 +69,7 @@ class AttestationJwtTest {
         attestation.sign(new ECDSASigner(signingKey));
         var parsedJwt = attestation.serialize();
 
-        Assertions.assertDoesNotThrow(() -> AttestationJwt.parseJwt(parsedJwt, true));
+        Assertions.assertDoesNotThrow(() -> AttestationJwt.parseJwt(parsedJwt, true, VALIDATOR));
     }
 
     /**
@@ -92,7 +97,7 @@ class AttestationJwtTest {
         attestation.sign(new Ed25519Signer(signingKey));
         var parsedJwt = attestation.serialize();
 
-        Assertions.assertDoesNotThrow(() -> AttestationJwt.parseJwt(parsedJwt, true));
+        Assertions.assertDoesNotThrow(() -> AttestationJwt.parseJwt(parsedJwt, true, VALIDATOR));
     }
 
     /**
@@ -119,7 +124,7 @@ class AttestationJwtTest {
         attestation.sign(new ECDSASigner(signingKey));
         var parsedJwt = attestation.serialize();
         Assertions.assertThrows(IllegalArgumentException.class,
-                () -> AttestationJwt.parseJwt(parsedJwt, true));
+                () -> AttestationJwt.parseJwt(parsedJwt, true, VALIDATOR));
     }
 
     @Test
@@ -140,7 +145,7 @@ class AttestationJwtTest {
         var parsedJwt = attestation.serialize();
 
         Assertions.assertThrows(IllegalArgumentException.class,
-                () -> AttestationJwt.parseJwt(parsedJwt, true));
+                () -> AttestationJwt.parseJwt(parsedJwt, true, VALIDATOR));
     }
 
     @Test
@@ -161,7 +166,7 @@ class AttestationJwtTest {
         var parsedJwt = attestation.serialize();
 
         Assertions.assertThrows(IllegalArgumentException.class,
-                () -> AttestationJwt.parseJwt(parsedJwt, true));
+                () -> AttestationJwt.parseJwt(parsedJwt, true, VALIDATOR));
     }
 
     @Test
@@ -182,20 +187,20 @@ class AttestationJwtTest {
         var parsedJwt = attestation.serialize();
 
         Assertions.assertThrows(IllegalArgumentException.class,
-                () -> AttestationJwt.parseJwt(parsedJwt, true));
+                () -> AttestationJwt.parseJwt(parsedJwt, true, VALIDATOR));
     }
 
     @Test
     void parseJwt_expiresNow_success() throws JOSEException {
         var jwt = buildJwt(new Date(), new Date(), new Date());
-        Assertions.assertDoesNotThrow(() -> AttestationJwt.parseJwt(jwt, true));
+        Assertions.assertDoesNotThrow(() -> AttestationJwt.parseJwt(jwt, true, VALIDATOR));
     }
 
     @Test
     void parseJwt_withExpiredToken_throwsIllegalArgumentException() throws JOSEException {
         var jwt = buildJwt(new Date(), Date.from(Instant.now().plusSeconds(-5 * 60)), new Date());
         var ex = Assertions.assertThrows(IllegalArgumentException.class,
-                () -> AttestationJwt.parseJwt(jwt, true));
+                () -> AttestationJwt.parseJwt(jwt, true, VALIDATOR));
         assertThat(ex.getMessage()).containsIgnoringCase("expired");
     }
 
@@ -203,7 +208,7 @@ class AttestationJwtTest {
     void parseJwt_withTokenNotYetReady_throwsIllegalArgumentException() throws JOSEException {
         var jwt = buildJwt(new Date(), Date.from(Instant.now().plusSeconds(5 * 60)), Date.from(Instant.now().plusSeconds(5 * 60)));
         var ex = Assertions.assertThrows(IllegalArgumentException.class,
-                () -> AttestationJwt.parseJwt(jwt, true));
+                () -> AttestationJwt.parseJwt(jwt, true, VALIDATOR));
         assertThat(ex.getMessage()).containsIgnoringCase("before use time");
     }
 
@@ -211,8 +216,8 @@ class AttestationJwtTest {
     void parseJwt_withTokenIssuedInFuture_throwsIllegalArgumentException() throws JOSEException {
         var jwt = buildJwt(Date.from(Instant.now().plusSeconds(5 * 60)), Date.from(Instant.now().plusSeconds(5 * 60)), new Date());
         var ex = Assertions.assertThrows(IllegalArgumentException.class,
-                () -> AttestationJwt.parseJwt(jwt, true));
-        assertThat(ex.getMessage()).contains("IssueTime is in the future");
+                () -> AttestationJwt.parseJwt(jwt, true, VALIDATOR));
+        assertThat(ex.getMessage()).contains("issued-at time (iat) is in the future");
     }
 
     /**
@@ -291,7 +296,7 @@ class AttestationJwtTest {
                         .build());
         signedJwt.sign(new ECDSASigner(issuerKey));
 
-        return AttestationJwt.parseJwt(signedJwt.serialize(), false);
+        return AttestationJwt.parseJwt(signedJwt.serialize(), false, VALIDATOR);
     }
 
     private String buildJwt(Date iat, Date exp, Date nbf) throws JOSEException {
