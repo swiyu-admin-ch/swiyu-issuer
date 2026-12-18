@@ -8,9 +8,12 @@ import ch.admin.bj.swiyu.issuer.dto.callback.WebhookCallbackDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialofferstatus.CredentialStatusTypeDto;
 import ch.admin.bj.swiyu.issuer.service.webhook.WebhookEventProcessor;
 import ch.admin.bj.swiyu.issuer.service.webhook.WebhookEventProducer;
+import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.QueueDispatcher;
+import okhttp3.mockwebserver.RecordedRequest;
+import okhttp3.mockwebserver.SocketPolicy;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -21,12 +24,19 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.scheduling.config.ScheduledTask;
+import org.springframework.scheduling.config.ScheduledTaskHolder;
+import org.springframework.scheduling.config.TaskExecutionOutcome;
 import org.springframework.test.context.*;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.LogManager;
 
@@ -41,7 +51,7 @@ import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 @ContextConfiguration(initializers = PostgreSQLContainerInitializer.class)
 // Effectively disables the @Scheduled background tick of WebhookEventProcessor for this
 // test class only: an interval of 1h means the initialDelay=0 tick still fires once at
-// context start (harmless: DB is empty / cleaned per test), but no further tick races
+// context start (cleanUp() waits for it to finish), but no further tick races
 // with the explicit triggerCallBackProcess() calls below.
 @TestPropertySource(properties = "webhook.callback-interval=3600000")
 @ExtendWith(OutputCaptureExtension.class)
@@ -65,6 +75,10 @@ class WebhookIT {
     private CallbackEventRepository callbackEventRepository;
     @Autowired
     private ObjectMapper objectMapper;
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+    @Autowired
+    private List<ScheduledTaskHolder> scheduledTaskHolders;
 
     @DynamicPropertySource
     static void callbackServerProperties(DynamicPropertyRegistry registry) {
@@ -86,8 +100,9 @@ class WebhookIT {
 
     @BeforeEach
     void cleanUp() throws InterruptedException {
-        // Ensures no leftover CallbackEvents from previous tests remain,
-        // which would cause the PESSIMISTIC_WRITE lock in triggerProcessCallback() to block indefinitely.
+        awaitStartupCallbackRound();
+
+        // Ensures no leftover CallbackEvents from previous tests remain
         callbackEventRepository.deleteAll();
 
         // Reset the MockWebServer queue + drain any in-flight request that the startup
@@ -157,6 +172,89 @@ class WebhookIT {
     }
 
     /**
+     * A round ends at the first event whose delivery fails on the connection level, so later events do not overtake
+     * it. The receiver drops the connection for the second of three events. Expected: the first event was deleted in
+     * its own committed transaction, the second stays pending and the third is not sent in this round. Once the
+     * receiver accepts again, the next round delivers the remaining events in their original order.
+     */
+    @Test
+    void givenReceiverDropsConnection_whenProcessingCallbacks_thenRoundEndsAndEarlierEventsStayDelivered() {
+        var first = UUID.randomUUID();
+        var failing = UUID.randomUUID();
+        var third = UUID.randomUUID();
+        List<String> receivedBodies = new CopyOnWriteArrayList<>();
+        mockWebServer.setDispatcher(new Dispatcher() {
+            @Override
+            public MockResponse dispatch(RecordedRequest request) {
+                var body = request.getBody().readUtf8();
+                receivedBodies.add(body);
+                if (body.contains(failing.toString())) {
+                    return new MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST);
+                }
+                return new MockResponse().setResponseCode(200);
+            }
+        });
+        for (var subjectId : List.of(first, failing, third)) {
+            webhookEventProducer.produceOfferStateChangeEvent(subjectId, CredentialOfferStatusType.ISSUED);
+        }
+
+        webhookEventProcessor.triggerProcessCallback();
+
+        Assertions.assertThat(receivedBodies).isNotEmpty().noneMatch(body -> body.contains(third.toString()));
+        Assertions.assertThat(receivedBodies.getFirst()).contains(first.toString());
+        Assertions.assertThat(pendingSubjectIds()).containsExactly(failing, third);
+
+        // The receiver accepts again: the next round sends the remaining events, oldest first
+        receivedBodies.clear();
+        mockWebServer.setDispatcher(new Dispatcher() {
+            @Override
+            public MockResponse dispatch(RecordedRequest request) {
+                receivedBodies.add(request.getBody().readUtf8());
+                return new MockResponse().setResponseCode(200);
+            }
+        });
+
+        webhookEventProcessor.triggerProcessCallback();
+
+        Assertions.assertThat(receivedBodies).hasSize(2);
+        Assertions.assertThat(receivedBodies.get(0)).contains(failing.toString());
+        Assertions.assertThat(receivedBodies.get(1)).contains(third.toString());
+        Assertions.assertThat(pendingSubjectIds()).isEmpty();
+    }
+
+    /**
+     * An event locked by another transaction, e.g. another instance currently sending it, must neither be sent a
+     * second time nor be overtaken by later events. Expected: while the lock is held, the round ends without any
+     * request. After the lock is released, the next round delivers the event.
+     */
+    @Test
+    void givenEventLockedByOtherTransaction_whenProcessingCallbacks_thenNothingIsSentUntilLockIsReleased()
+            throws InterruptedException {
+        webhookEventProducer.produceOfferStateChangeEvent(UUID.randomUUID(), CredentialOfferStatusType.ISSUED);
+        webhookEventProducer.produceOfferStateChangeEvent(UUID.randomUUID(), CredentialOfferStatusType.ISSUED);
+        var oldestEventId = callbackEventRepository.findAllIdsOrderByTimestamp().getFirst();
+        mockWebServer.enqueue(new MockResponse().setResponseCode(200));
+        mockWebServer.enqueue(new MockResponse().setResponseCode(200));
+
+        transactionTemplate.executeWithoutResult(status -> {
+            Assertions.assertThat(callbackEventRepository.findByIdForUpdateSkipLocked(oldestEventId)).isPresent();
+            // Each event is processed in a new transaction on another connection, so the lock above is foreign to it
+            webhookEventProcessor.triggerProcessCallback();
+        });
+        Assertions.assertThat(mockWebServer.takeRequest(REQUEST_ABSENT_TIMEOUT_MS, TimeUnit.MILLISECONDS)).isNull();
+        Assertions.assertThat(callbackEventRepository.count()).isEqualTo(2);
+
+        triggerCallBackProcess(2);
+        Assertions.assertThat(callbackEventRepository.count()).isZero();
+    }
+
+    private List<UUID> pendingSubjectIds() {
+        return callbackEventRepository.findAllIdsOrderByTimestamp().stream()
+                .map(id -> callbackEventRepository.findById(id).orElseThrow().getSubjectId())
+                .toList();
+    }
+
+    /**
      * Cleanup helper, preventing the need to restart the server to clear queue
      */
     private void consumeEnqueued() throws InterruptedException {
@@ -165,6 +263,27 @@ class WebhookIT {
         var request = mockWebServer.takeRequest(REQUEST_PRESENT_TIMEOUT_MS, TimeUnit.MILLISECONDS);
         Assertions.assertThat(request).isNotNull();
 
+    }
+
+    /**
+     * Waits until the run of the scheduled processor at context start (initialDelay = 0) has finished. A delayed
+     * startup run would otherwise pick up the events of a test while the test processes them itself.
+     */
+    private void awaitStartupCallbackRound() {
+        var callbackTask = scheduledTaskHolders.stream()
+                .flatMap(holder -> holder.getScheduledTasks().stream())
+                .map(ScheduledTask::getTask)
+                .filter(task -> task.toString().endsWith("WebhookEventProcessor.triggerProcessCallback"))
+                .findFirst()
+                .orElseThrow();
+        org.awaitility.Awaitility.await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(25))
+                .until(() -> {
+                    var status = callbackTask.getLastExecutionOutcome().status();
+                    return status == TaskExecutionOutcome.Status.SUCCESS
+                            || status == TaskExecutionOutcome.Status.ERROR;
+                });
     }
 
     private void triggerCallBackProcess(int numExpectedCallbacks) {

@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add `ACCEPTED_REGISTRY_HOSTS` environment variable to override `application.accepted-registry-hosts`
   with a comma-separated list (replaces the whole list; the default is the production swiyu registry hosts).
+- `DB_IDLE_IN_TRANSACTION_TIMEOUT` (default `120s`) sets PostgreSQL's `idle_in_transaction_session_timeout` on every
+  pooled database connection, so that the row locks of a frozen instance are released. The value must exceed the
+  longest transaction. A configured `SPRING_DATASOURCE_HIKARI_CONNECTIONINITSQL` keeps working and runs
+  afterwards (#1589).
 - Add the optional `tx_code_config.input_mode` property to configure the transaction code input character set
   `numeric` (default) or `text`. The value is stored and forwarded as `tx_code.input_mode` to the wallet. `(#1640)`
 
@@ -19,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Update the PostgreSQL image in `sample.compose.yml` to `postgres:19-alpine` (latest stable) (#1653)
 
 ### Fixed
+
+- Send each webhook callback event in its own short transaction instead of holding one transaction for the whole
+  batch, oldest event first. A round now stops at the first event the endpoint cannot be reached for, so later events
+  do not overtake it. A crashed or frozen instance no longer blocks or resends the whole batch; callbacks remain
+  at-least-once, so receivers must still handle duplicates (#1589).
 
 - Status Registry Token is no longer required to read the public status read endpoint, allowing an issuer configuration
   with Trust Statements but without Status Lists `(#1674)`

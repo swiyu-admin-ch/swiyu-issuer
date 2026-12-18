@@ -283,12 +283,25 @@ The Generic Issuer service is configured using environment variables.
 
 #### DB Connection
 
-| Variable           | Description                                        |
-|:-------------------|:---------------------------------------------------|
-| POSTGRES_USER      | Username to connect to the Issuer service Database |
-| POSTGRES_PASSWORD  | Password to connect to the Issuer service Database |
-| POSTGRES_JDBC      | JDBC Connection string to the shared DB            |
-| POSTGRES_DB_SCHEMA | Database Schema to be used, default is `public`    |
+| Variable                       | Description                                                                                                                                                                                                                                                                                                                                                                |
+|:-------------------------------|:---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| POSTGRES_USER                  | Username to connect to the Issuer service Database                                                                                                                                                                                                                                                                                                                         |
+| POSTGRES_PASSWORD              | Password to connect to the Issuer service Database                                                                                                                                                                                                                                                                                                                         |
+| POSTGRES_JDBC                  | JDBC Connection string to the shared DB                                                                                                                                                                                                                                                                                                                                    |
+| POSTGRES_DB_SCHEMA             | Database Schema to be used, default is `public`                                                                                                                                                                                                                                                                                                                            |
+| DB_IDLE_IN_TRANSACTION_TIMEOUT | Time a database connection may stay idle inside an open transaction before PostgreSQL ends the session and releases its locks (`idle_in_transaction_session_timeout`), for example those of a frozen instance. Accepts values like `120s` or `2m`; plain numbers are seconds and `0` disables the timeout. Must exceed the longest transaction, see below. Default: `120s` |
+
+> [!IMPORTANT]
+> `DB_IDLE_IN_TRANSACTION_TIMEOUT` must exceed the longest pause inside a transaction, otherwise PostgreSQL aborts
+> regular requests. Some transactions wait for HTTP calls, for example sending a webhook callback, publishing a status
+> list to the status registry (which may first refresh the registry token) or the renewal request to the business
+> issuer. Each call can take as long as the HTTP client timeouts allow (`SPRING_HTTP_CLIENTS_CONNECTTIMEOUT`, default
+> 10 s, and `SPRING_HTTP_CLIENTS_READTIMEOUT`, default 30 s), so with the defaults such a transaction can last more than
+> a minute. Increase the value if you raise these timeouts.
+>
+> The timeout is set through the connection init SQL of the connection pool and overrides a value configured on the
+> database server or role. A `SPRING_DATASOURCE_HIKARI_CONNECTIONINITSQL` you configure yourself still runs afterwards
+> and can override it.
 
 #### Verifiable Credential Issuing
 
@@ -621,6 +634,16 @@ For the business-issuer it can be useful to have up-to-date information about of
 It is possible to configure a Webhook Callback endpoint, optionally secured by API Key. Please note that delivery of
 callback events will be retried until successful, to guarantee an at-least-once delivery.
 Failed deliveries will create error logs and be retried in the next interval.
+
+Pending events are sent oldest first, each one in its own database transaction. If the endpoint cannot be reached (for
+example connection refused or timed out), the current round stops at that event, and it is retried together with the
+events behind it in the next interval, so that they do not overtake it. Events the endpoint answers with an error
+status are retried in the next interval without holding back the events behind them.
+
+> [!IMPORTANT]
+> As delivery is at-least-once, the same event can be delivered more than once, for example if an instance stops or
+> loses its database connection right after sending it. Receivers must handle duplicates; a repeated event has the same
+> `subject_id`, `event_type`, `event` and `timestamp`.
 
 | Variable               | Description                                                                                                                                                                             |
 |------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
