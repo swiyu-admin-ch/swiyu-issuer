@@ -44,16 +44,17 @@ class AttestationJwtTest {
      */
     @ParameterizedTest(name = "should accept JWT when keyID={0}, issuerDid={1}")
     @CsvSource({
-            "did:webvh:scid:example.issuer#key-1, did:webvh:scid:example.issuer",
-            "did:webvh:scid:example.issuer#key-1,"
+            "did:webvh:scid:example.issuer#key-1, did:webvh:scid:example.issuer, false",
+            "did:webvh:scid:example.issuer#key-1,,false",
+            "did:webvh:scid:example.issuer#key-1,,true"
     })
-    void parseJwt_withValidJwt_returnsAttestationJwt(String attackerKeyID, String issuerDid) throws JOSEException {
+    void parseJwt_withValidJwt_returnsAttestationJwt(String attackerKeyID, String issuerDid, boolean serializeNullClaims) throws JOSEException {
         var attestation = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.ES256)
                 .keyID(attackerKeyID)
                 .type(new JOSEObjectType("key-attestation+jwt"))
                 .customParam("profile_version", SwissProfileVersions.ISSUANCE_PROFILE_VERSION)
                 .build(),
-                new JWTClaimsSet.Builder()
+                new JWTClaimsSet.Builder().serializeNullClaims(serializeNullClaims)
                         .issuer(issuerDid)
                         .issueTime(new Date())
                         .expirationTime(Date.from(Instant.now().plusSeconds(5 * 60)))
