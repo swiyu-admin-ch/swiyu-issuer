@@ -27,18 +27,6 @@ public class IdleInTransactionTimeoutPostProcessor implements BeanPostProcessor 
 
     private final ObjectProvider<DatabaseSessionProperties> databaseSessionProperties;
 
-    @Override
-    @SuppressWarnings("PMD.CloseResource") // the pool is a container-managed bean and closed by Spring
-    public Object postProcessAfterInitialization(Object bean, String beanName) {
-        if (bean instanceof HikariDataSource dataSource) {
-            var timeout = databaseSessionProperties.getObject().idleInTransactionTimeout();
-            dataSource.setConnectionInitSql(connectionInitSql(timeout, dataSource.getConnectionInitSql()));
-            log.info("Database connections of pool {} use idle_in_transaction_session_timeout = {} ms",
-                    beanName, timeout.toMillis());
-        }
-        return bean;
-    }
-
     /**
      * Builds the connection init SQL that sets the timeout, followed by the init SQL configured so far, if any.
      * The timeout is written as a number of milliseconds taken from the validated {@link Duration}, so no
@@ -50,5 +38,16 @@ public class IdleInTransactionTimeoutPostProcessor implements BeanPostProcessor 
             return timeoutSql;
         }
         return timeoutSql + "; " + configuredInitSql;
+    }
+
+    @Override
+    public Object postProcessAfterInitialization(Object bean, String beanName) {
+        if (bean instanceof HikariDataSource dataSource) {
+            var timeout = databaseSessionProperties.getObject().idleInTransactionTimeout();
+            dataSource.setConnectionInitSql(connectionInitSql(timeout, dataSource.getConnectionInitSql()));
+            log.info("Database connections of pool {} use idle_in_transaction_session_timeout = {} ms",
+                    beanName, timeout.toMillis());
+        }
+        return bean;
     }
 }
