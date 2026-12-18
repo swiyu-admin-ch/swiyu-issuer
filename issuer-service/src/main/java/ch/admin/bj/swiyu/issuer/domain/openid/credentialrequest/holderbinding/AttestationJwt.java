@@ -8,7 +8,6 @@ import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.jwk.JWK;
-import com.nimbusds.jose.proc.SecurityContext;
 import com.nimbusds.jwt.JWTClaimNames;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
@@ -19,7 +18,6 @@ import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
 
 import java.text.ParseException;
-import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -66,35 +64,37 @@ public final class AttestationJwt {
      *
      * @param jwt                           base64 encoded JWT
      * @param enforceSwissProfileVersioning if true, requires profile_version in the JWT header
+     * @param validator                     generic validator used for exp/nbf validation
      */
-    public static AttestationJwt parseJwt(String jwt, boolean enforceSwissProfileVersioning) throws ParseException {
+    public static AttestationJwt parseJwt(String jwt, boolean enforceSwissProfileVersioning, DidJwtValidator validator) throws ParseException {
         var parsedJwt = SignedJWT.parse(jwt);
         var claims = parsedJwt.getJWTClaimsSet();
         // Check required Headers & Payload
-        String issuerDid = validateHeader(parsedJwt.getHeader(), enforceSwissProfileVersioning);
-        validateBody(claims, issuerDid);
+        validateHeader(parsedJwt.getHeader(), enforceSwissProfileVersioning);
+        validateBody(claims, jwt, validator);
         return new AttestationJwt(parsedJwt, extractSupportedAttackPotentialResistance(claims));
     }
 
     /**
+     * Validates required claims and the time claims (exp, nbf, iat) via the generic validator.
+     *
      * @param jwtClaimsSet The JWT Body to be checked for Attestation JWT Required attributes
+     * @param jwt          the compact serialized JWT
+     * @param validator    generic validator providing the exp, nbf and iat validation
      * @throws IllegalArgumentException if one of the checks fails
      */
-    private static void validateBody(JWTClaimsSet jwtClaimsSet, String expectedAttestationIssuerDid) {
-        DefaultJWTClaimsVerifier<SecurityContext> verifier = new DefaultJWTClaimsVerifier<>(
-                null,                  // no required audience
-                null,                                     // No claim strictly needed to be set
-                REQUIRED_ATTESTATION_CLAIMS,
-                Set.of()                                  // no prohibited claims – iss is ignored, not forbidden
-        );
+    private static void validateBody(JWTClaimsSet jwtClaimsSet, String jwt, DidJwtValidator validator) {
         try {
-            verifier.verify(jwtClaimsSet, null);
-            // iat should not be after now with clock skew considered
-            var issuedAtTime = jwtClaimsSet.getIssueTime().toInstant();
-            if (issuedAtTime.isAfter(Instant.now().plusSeconds(verifier.getMaxClockSkew()))) {
-                throw new IllegalArgumentException("IssueTime is in the future");
-            }
-        } catch (BadJWTException e) {
+            validator.validateTimeClaims(jwt);
+            validator.validateIssuedAt(jwt);
+            // Only used for the required-claims check; exp/nbf are already validated by the generic validator above
+            new DefaultJWTClaimsVerifier<>(
+                    null,                  // no required audience
+                    null,                  // No claim strictly needed to be set
+                    REQUIRED_ATTESTATION_CLAIMS,
+                    Set.of()               // no prohibited claims – iss is ignored, not forbidden
+            ).verify(jwtClaimsSet, null);
+        } catch (JwtValidatorException | BadJWTException e) {
             throw new IllegalArgumentException("Bad Attestation JWT - " + e.getMessage(), e);
         }
     }
