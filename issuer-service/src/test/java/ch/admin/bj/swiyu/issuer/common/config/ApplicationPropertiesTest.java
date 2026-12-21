@@ -43,6 +43,7 @@ class ApplicationPropertiesTest {
         assertThat(props.isRenewalFlowEnabled()).isFalse();
     }
 
+    @Test
     void getExternalUrl_returnsUrlUnchanged_whenNoTrailingSlash() {
         ApplicationProperties props = new ApplicationProperties();
         props.setExternalUrl("https://example.org");
