@@ -20,18 +20,16 @@ import ch.admin.bj.swiyu.issuer.dto.statuslist.StatusListDto;
 import ch.admin.bj.swiyu.issuer.management.infrastructure.web.controller.StatusListTestHelper;
 import ch.admin.bj.swiyu.issuer.service.statusregistry.StatusRegistryTokenService;
 import ch.admin.bj.swiyu.issuer.util.DemonstratingProofOfPossessionTestUtil;
-import com.github.dockerjava.zerodep.shaded.org.apache.hc.core5.net.URLEncodedUtils;
+import com.github.dockerjava.zerodep.shaded.org.apache.hc.core5.net.URIBuilder;
 import com.nimbusds.jose.*;
 import com.nimbusds.jose.crypto.ECDHDecrypter;
 import com.nimbusds.jose.crypto.ECDHEncrypter;
 import com.nimbusds.jose.crypto.ECDSASigner;
 import com.nimbusds.jose.crypto.ECDSAVerifier;
 import com.nimbusds.jose.jwk.*;
-import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.EncryptedJWT;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import io.netty.handler.codec.base64.Base64Decoder;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -58,10 +56,11 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.stream.IntStream;
 
+import static ch.admin.bj.swiyu.issuer.service.test.TestKeysUtils.encryptionKey;
+import static ch.admin.bj.swiyu.issuer.service.test.TestKeysUtils.signingKey;
 import static ch.admin.bj.swiyu.issuer.oid4vci.test.CredentialOfferTestData.getUniversityCredentialSubjectData;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -83,7 +82,7 @@ class BlackboxIT {
     private static final String CREDENTIAL_MANAGEMENT_BASE_URL = "/management/api/credentials";
     @Container
     static MockServerContainer mockServerContainer = new MockServerContainer(
-            DockerImageName.parse("mockserver/mockserver:5.15.0")
+            DockerImageName.parse("mockserver/mockserver:9.4.0")
     );
     static MockServerClient mockServerClient;
     protected StatusListTestHelper statusListTestHelper;
@@ -233,10 +232,8 @@ class BlackboxIT {
         var parsedDeeplink = assertDoesNotThrow(() -> new URI(deeplink));
         assertThat(parsedDeeplink.getScheme()).as("The swiyu wallet expects the deeplink to have the correct scheme")
                 .isEqualTo("swiyu");
-        var offerQuery = URLEncodedUtils.parse(parsedDeeplink, StandardCharsets.UTF_8);
-        var credentialOffer = offerQuery.getFirst();
-        assertThat(credentialOffer.getName()).as("Offer has the value credential_offer")
-                .isEqualTo("credential_offer");
+        var credentialOffer = new URIBuilder(parsedDeeplink).getFirstQueryParam("credential_offer");
+        assertThat(credentialOffer).isNotNull().as("Offer has the value credential_offer");
 
         // For more details what to see in the offer see 4.1.1 Credential Offer Parameters
         // https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html#section-4.1.1
@@ -249,6 +246,13 @@ class BlackboxIT {
         var preAuthCode = assertDoesNotThrow(() -> ((Map) ((Map) parsedOffer.get("grants")).get(
                 "urn:ietf:params:oauth:grant-type:pre-authorized_code")).get("pre-authorized_code")).toString();
         assertThat(preAuthCode).isNotBlank();
+        // The transaction code configuration is part of the offer so the wallet can render the input correctly
+        var txCodeObject = assertDoesNotThrow(() -> (Map<String, Object>) ((Map) ((Map) parsedOffer.get("grants")).get(
+                "urn:ietf:params:oauth:grant-type:pre-authorized_code")).get("tx_code"));
+        assertThat(txCodeObject)
+                .as("The default transaction code input mode must be forwarded to the wallet")
+                .containsEntry("input_mode", TransactionCodeConfigDto.INPUT_MODE_NUMERIC)
+                .containsEntry("length", 6);
         // We can also see what the issuer is offering us
         var offeredCredentialIds = assertDoesNotThrow(() -> ((List<String>) parsedOffer.get(
                 "credential_configuration_ids")));
@@ -301,10 +305,7 @@ class BlackboxIT {
 
         // Fetch the bearer token
 
-        var dpopKey = assertDoesNotThrow(() -> new ECKeyGenerator(Curve.P_256)
-                .keyID("HolderDPoPKey")
-                .keyUse(KeyUse.SIGNATURE)
-                .generate());
+        var dpopKey = signingKey("HolderDPoPKey");
 
 
         var tokenResponse = assertDoesNotThrow(() -> mvc.perform(post(oauthConfig.token_endpoint()
@@ -341,15 +342,10 @@ class BlackboxIT {
         // To create the holder binding proof we need a key pair
         var holderBindingKeys = IntStream.range(0, issuerMetadata.getIssuanceBatchSize())
                 .boxed()
-                .map(i -> assertDoesNotThrow(() -> new ECKeyGenerator(Curve.P_256).keyID("HolderBindingKey#%s".formatted(
-                                i))
-                        .keyUse(KeyUse.SIGNATURE)
-                        .generate()))
+                .map(i -> signingKey("HolderBindingKey#%s".formatted(
+                        i)))
                 .toList();
-        var holderEncryptionKeys = assertDoesNotThrow(() -> new ECKeyGenerator(Curve.P_256).keyID("HolderEncryptionKey")
-                .keyUse(KeyUse.ENCRYPTION)
-                .algorithm(JWEAlgorithm.ECDH_ES)
-                .generate());
+        var holderEncryptionKeys = encryptionKey("HolderEncryptionKey");
 
         var holderBindingJwts = holderBindingKeys.stream()
                 .map(holderBindingKey -> createHolderBindingJwt(holderBindingKey, baseIssuerUri, issuerMetadata))

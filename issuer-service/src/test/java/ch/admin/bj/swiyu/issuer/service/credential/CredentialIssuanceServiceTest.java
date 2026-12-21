@@ -3,6 +3,7 @@ package ch.admin.bj.swiyu.issuer.service.credential;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.*;
 import ch.admin.bj.swiyu.issuer.dto.oid4vci.CredentialEnvelopeDto;
 import ch.admin.bj.swiyu.issuer.dto.oid4vci.issuance.CreateCredentialRequestDto;
+import ch.admin.bj.swiyu.issuer.service.CredentialOfferExpirationService;
 import ch.admin.bj.swiyu.issuer.service.OAuthService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,9 +27,7 @@ class CredentialIssuanceServiceTest {
     @Mock
     private CredentialRenewalService credentialRenewalService;
     @Mock
-    private CredentialStateMachine credentialStateMachine;
-    @Mock
-    private CredentialOfferRepository credentialOfferRepository;
+    private CredentialOfferExpirationService credentialOfferExpirationService;
 
     private CredentialIssuanceService service;
     private AutoCloseable closeable;
@@ -40,8 +39,7 @@ class CredentialIssuanceServiceTest {
                 oAuthService,
                 credentialEnvelopeService,
                 credentialRenewalService,
-                credentialStateMachine,
-                credentialOfferRepository);
+                credentialOfferExpirationService);
     }
 
     @AfterEach

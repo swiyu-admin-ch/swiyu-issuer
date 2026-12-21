@@ -1,5 +1,6 @@
 package ch.admin.bj.swiyu.issuer.service.credential;
 
+import ch.admin.bj.swiyu.issuer.common.exception.CredentialOfferNotProcessableException;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.ClientAgentInfo;
 import ch.admin.bj.swiyu.issuer.dto.oid4vci.CredentialEnvelopeDto;
 import ch.admin.bj.swiyu.issuer.dto.oid4vci.DeferredCredentialEndpointRequestDto;
@@ -31,8 +32,12 @@ public class CredentialServiceOrchestrator {
 
     /**
      * Issues a deferred credential (OID4VCI 2.0).
+     *
+     * <p>Does not roll back on {@link CredentialOfferNotProcessableException} so that an offer which is detected as
+     * expired while resolving the request stays marked as expired instead of being left for the expiration
+     * scheduler.</p>
      */
-    @Transactional
+    @Transactional(noRollbackFor = CredentialOfferNotProcessableException.class)
     public CredentialEnvelopeDto createCredentialFromDeferredRequest(
             DeferredCredentialEndpointRequestDto deferredCredentialRequest,
             String accessToken) {

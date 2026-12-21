@@ -9,10 +9,12 @@ import ch.admin.bj.swiyu.issuer.dto.credentialoffer.CredentialWithDeeplinkRespon
 import ch.admin.bj.swiyu.issuer.dto.credentialofferstatus.CredentialStatusTypeDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialofferstatus.UpdateCredentialStatusRequestTypeDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialofferstatus.UpdateStatusResponseDto;
+import org.apache.hc.core5.net.URIBuilder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
 import java.util.List;
@@ -38,6 +40,39 @@ class CredentialOfferMapperTest {
         CredentialWithDeeplinkResponseDto dto = CredentialOfferMapper.toCredentialWithDeeplinkResponseDto(props, mgmt, offer);
 
         assertEquals(id, dto.getManagementId());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"numeric", "text"})
+    @SuppressWarnings("unchecked")
+    void toCredentialWithDeeplinkResponseDto_mapsTxCodeInputMode(String txCodeInputMode) {
+        ApplicationProperties props = mock(ApplicationProperties.class);
+        when(props.isSignedMetadataEnabled()).thenReturn(false);
+        when(props.getExternalUrl()).thenReturn("https://issuer.example");
+        when(props.getDeeplinkSchema()).thenReturn("swiyu");
+
+        CredentialManagement mgmt = CredentialManagement.builder()
+                .id(UUID.randomUUID())
+                .build();
+        CredentialOffer offer = CredentialOffer.builder()
+                .credentialManagement(mgmt)
+                .txCode("123456")
+                .txCodeDescription("Sent by SMS")
+                .txCodeInputMode(txCodeInputMode)
+                .build();
+
+        CredentialWithDeeplinkResponseDto dto = CredentialOfferMapper.toCredentialWithDeeplinkResponseDto(props, mgmt, offer);
+
+        var deeplink = assertDoesNotThrow(() -> new URIBuilder(dto.getOfferDeeplink()));
+        var offerJson = assertDoesNotThrow(() -> new ObjectMapper().readValue(
+                deeplink.getQueryParams().getFirst().getValue(), Map.class));
+        var preAuthGrant = (Map<String, Object>) ((Map<String, Object>) offerJson.get("grants"))
+                .get("urn:ietf:params:oauth:grant-type:pre-authorized_code");
+        var txCode = (Map<String, Object>) preAuthGrant.get("tx_code");
+
+        assertEquals(txCodeInputMode == null ? "numeric" : txCodeInputMode, txCode.get("input_mode"),
+                "input_mode must be part of tx_code and fall back to numeric when not stored");
     }
 
     @Test

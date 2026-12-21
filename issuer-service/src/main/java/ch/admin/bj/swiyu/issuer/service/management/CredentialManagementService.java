@@ -2,6 +2,7 @@ package ch.admin.bj.swiyu.issuer.service.management;
 
 import ch.admin.bj.swiyu.issuer.common.config.ApplicationProperties;
 import ch.admin.bj.swiyu.issuer.common.exception.BadRequestException;
+import ch.admin.bj.swiyu.issuer.common.exception.ResourceGoneException;
 import ch.admin.bj.swiyu.issuer.common.exception.ResourceNotFoundException;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.*;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.statemachine.CredentialStateMachineConfig;
@@ -11,10 +12,13 @@ import ch.admin.bj.swiyu.issuer.dto.CredentialManagementDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialoffer.CreateCredentialOfferRequestDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialoffer.CredentialInfoResponseDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialoffer.CredentialWithDeeplinkResponseDto;
+import ch.admin.bj.swiyu.issuer.dto.credentialoffer.TransactionCodeConfigDto;
+import ch.admin.bj.swiyu.issuer.dto.credentialoffer.UpdateCredentialOfferRequestDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialofferstatus.StatusResponseDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialofferstatus.UpdateCredentialStatusRequestTypeDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialofferstatus.UpdateStatusResponseDto;
 import ch.admin.bj.swiyu.issuer.dto.renewal.RenewalResponseDto;
+import ch.admin.bj.swiyu.issuer.service.CredentialOfferExpirationService;
 import ch.admin.bj.swiyu.issuer.service.CredentialStateService;
 import ch.admin.bj.swiyu.issuer.service.offer.CredentialOfferMapper;
 import ch.admin.bj.swiyu.issuer.service.offer.CredentialOfferValidationService;
@@ -24,8 +28,10 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -55,13 +61,12 @@ import static ch.admin.bj.swiyu.issuer.service.statusregistry.StatusResponseMapp
 @RequiredArgsConstructor
 public class CredentialManagementService {
 
-    private static final String STATUS_NOT_CHANGEABLE = "Tried to set %s but status is already %s";
-
     private final IssuerMetadata issuerMetadata;
     private final ApplicationProperties applicationProperties;
 
     private final CredentialOfferValidationService validationService;
     private final CredentialStateService stateService;
+    private final CredentialOfferExpirationService expirationService;
     private final CredentialPersistenceService persistenceService;
     private final StatusListOrchestrator statusListOrchestrator;
     private final ObjectMapper objectMapper;
@@ -414,6 +419,49 @@ public class CredentialManagementService {
     }
 
     /**
+     * Updates the deferred offer of the given management under a write lock. Optionally
+     * <ul>
+     *     <li>validates and applies new credential subject data</li>
+     *     <li>updates / applies credential validity bounds</li>
+     *     <li>marks the deferred offer ready</li>
+     * </ul>
+     *
+     * @param credentialManagementId the management whose deferred offer is updated
+     * @param update                 new subject data (plain or JWT), ready flag, credential validity
+     * @return the offer id and its resulting status
+     * @throws ResourceNotFoundException if the management does not exist
+     * @throws BadRequestException       if no offer is {@code DEFERRED}, the data is invalid, or the
+     *                                   offer is set ready without any data
+     */
+    @Transactional
+    public UpdateStatusResponseDto updateOfferData(@NotNull UUID credentialManagementId, @Valid UpdateCredentialOfferRequestDto update) {
+        CredentialOffer offer = loadCredentialOfferForUpdate(credentialManagementId);
+        Map<String, Object> offerData = loadOfferDataUpdate(offer, update);
+
+        if (CollectionUtils.isEmpty(offerData) && CollectionUtils.isEmpty(offer.getOfferData()) && update.isReady()) {
+            throw new BadRequestException("Credential Offer can only be set ready if data has been provided");
+        }
+        if (update.isReady()) {
+            stateService.markOfferAsReady(offer);
+        }
+        if (!CollectionUtils.isEmpty(offerData)) {
+            offer.setOfferData(offerData);
+        }
+        if (update.getCredentialValidFrom() != null) {
+            offer.setCredentialValidFrom(update.getCredentialValidFrom());
+        }
+        if (update.getCredentialValidUntil() != null) {
+            offer.setCredentialValidUntil(update.getCredentialValidUntil());
+        }
+        // Revalidate Date Span
+        validationService.validateOfferedCredentialValiditySpan(offer.getCredentialValidUntil(), offer.getCredentialValidFrom());
+
+        persistenceService.saveCredentialOffer(offer);
+
+        return toUpdateStatusResponseDto(offer);
+    }
+
+    /**
      * Update the offer data for a deferred credential.
      *
      * <p>
@@ -441,6 +489,42 @@ public class CredentialManagementService {
     @Transactional
     public UpdateStatusResponseDto updateOfferDataForDeferred(@NotNull UUID credentialManagementId,
                                                               Object unparsedOfferData) {
+        var storedCredentialOffer = loadCredentialOfferForUpdate(credentialManagementId);
+        Object rawOfferData = parseOfferData(unparsedOfferData);
+
+        // check if offerData matches the expected metadata claims
+        var offerData = readOfferData(rawOfferData, false);
+        validateNewOfferData(storedCredentialOffer, offerData);
+
+        // update the offer data
+        stateService.markOfferAsReady(storedCredentialOffer);
+        storedCredentialOffer.setOfferData(offerData);
+        persistenceService.saveCredentialOffer(storedCredentialOffer);
+
+        return toUpdateStatusResponseDto(storedCredentialOffer);
+    }
+
+    private void validateNewOfferData(CredentialOffer storedCredentialOffer, Map<String, Object> offerData) {
+        var credentialOfferMetadata = storedCredentialOffer.getMetadataCredentialSupportedId().getFirst();
+        var credentialConfig = issuerMetadata.getCredentialConfigurationById(credentialOfferMetadata);
+
+        validationService.validateCredentialRequestOfferData(offerData, true, credentialConfig);
+    }
+
+    private Map<String, Object> loadOfferDataUpdate(CredentialOffer offer, UpdateCredentialOfferRequestDto update) {
+        Map<String, Object> offerData = null;
+        if (update.getCredentialSubjectDataJwt() != null) {
+            offerData = CredentialOffer.readOfferDataJWTDataIntegrityProtected(update.getCredentialSubjectDataJwt());
+        } else if (update.getCredentialSubjectData() != null) {
+            offerData = CredentialOffer.readOfferDataMap(update.getCredentialSubjectData());
+        }
+        if (offerData != null) {
+            validateNewOfferData(offer, offerData);
+        }
+        return offerData;
+    }
+
+    private @NonNull CredentialOffer loadCredentialOfferForUpdate(UUID credentialManagementId) {
         var mgmt = getCredentialManagementWithExpirationCheck(credentialManagementId);
         var storedCredentialOffer = mgmt.getCredentialOffers().stream()
                 .filter(CredentialOffer::isDeferredOffer)
@@ -453,21 +537,7 @@ public class CredentialManagementService {
             throw new BadRequestException(
                     "Credential is either not deferred or has an incorrect status, cannot update offer data");
         }
-        Object rawOfferData = parseOfferData(unparsedOfferData);
-
-        // check if offerData matches the expected metadata claims
-        var offerData = readOfferData(rawOfferData, false);
-        var credentialOfferMetadata = storedCredentialOffer.getMetadataCredentialSupportedId().getFirst();
-        var credentialConfig = issuerMetadata.getCredentialConfigurationById(credentialOfferMetadata);
-
-        validationService.validateCredentialRequestOfferData(offerData, true, credentialConfig);
-
-        // update the offer data
-        stateService.markOfferAsReady(storedCredentialOffer);
-        storedCredentialOffer.setOfferData(offerData);
-        persistenceService.saveCredentialOffer(storedCredentialOffer);
-
-        return toUpdateStatusResponseDto(storedCredentialOffer);
+        return storedCredentialOffer;
     }
 
     /**
@@ -501,16 +571,38 @@ public class CredentialManagementService {
      * {@code null} if no override is set
      * @throws ResourceNotFoundException if no credential offer exists for the
      *                                   provided tenant id
+     * @throws ResourceGoneException     if the credential has been revoked, the offer has expired or was cancelled
      */
     @Transactional
     public ConfigurationOverride getConfigurationOverrideByTenantId(UUID tenantId) {
-        var offer = persistenceService.findCredentialOfferByMetadataTenantId(tenantId);
+        var offer = getCredentialOfferByTenantId(tenantId);
         return offer.getConfigurationOverride();
     }
 
+    /**
+     * Retrieve the credential offer of a tenant identified by the tenant id.
+     *
+     * <p>Once the latest offer of the tenant has been canceled or has expired, no credential was issued for it
+     * and the tenant specific metadata is no longer available. An issued offer is still returned
+     * because the credential issued for it references that metadata.</p>
+     *
+     * @param tenantId the tenant id associated with the credential offer
+     * @return the latest {@link CredentialOffer} of the tenant
+     * @throws ResourceNotFoundException if no credential offer exists for the provided tenant id
+     * @throws ResourceGoneException     if the credential offer of the tenant is canceled or expired
+     */
     @Transactional
     public CredentialOffer getCredentialOfferByTenantId(UUID tenantId) {
-        return persistenceService.findCredentialOfferByMetadataTenantId(tenantId);
+        var offer = persistenceService.findCredentialOfferByMetadataTenantId(tenantId);
+
+        if (CredentialStatusManagementType.REVOKED.equals(offer.getCredentialManagement().getCredentialManagementStatus())
+                || CredentialOfferStatusType.getUnissuedTerminalStates().contains(offer.getCredentialStatus())) {
+            throw new ResourceGoneException(
+                    "Credential offer for tenant %s is %s and therefore no longer available"
+                            .formatted(tenantId, offer.getCredentialStatus()));
+        }
+
+        return offer;
     }
 
     /**
@@ -518,7 +610,8 @@ public class CredentialManagementService {
      * expiration, expiring the affected offers.
      *
      * <p>Takes the lock unconditionally because expiration handling can itself mutate
-     * and persist the aggregate (see {@link #expireCredentialOffer}) and every caller
+     * and persist the aggregate (see
+     * {@link CredentialOfferExpirationService#expireCredentialOfferIfExpired(CredentialOffer)}) and every caller
      * of this method eventually does the same. It serializes against a concurrently
      * running renewal, which holds the same row lock (via {@code findByAccessToken}/
      * {@code findByRefreshToken}) for the whole renewal transaction. Without this lock,
@@ -534,13 +627,8 @@ public class CredentialManagementService {
     }
 
     private CredentialManagement applyExpirationCheck(CredentialManagement mgmt) {
-        mgmt.getCredentialOffers().forEach(offer -> {
-            // Make sure only offer is returned if it is not expired
-            if (CredentialOfferStatusType.getExpirableStates().contains(offer.getCredentialStatus())
-                    && offer.hasExpirationTimeStampPassed()) {
-                expireCredentialOffer(offer);
-            }
-        });
+        // Make sure only offer is returned if it is not expired
+        mgmt.getCredentialOffers().forEach(expirationService::expireCredentialOfferIfExpired);
 
         return persistenceService.saveCredentialManagement(mgmt);
     }
@@ -548,14 +636,7 @@ public class CredentialManagementService {
     private CredentialOffer getCredentialOfferWithExpirationCheck(UUID offerId) {
         var offer = persistenceService.findCredentialOfferByIdForUpdate(offerId);
 
-        if (CredentialOfferStatusType.getExpirableStates()
-                .contains(
-                        offer.getCredentialStatus())
-                && offer.hasExpirationTimeStampPassed()) {
-            expireCredentialOffer(offer);
-        }
-
-        return offer;
+        return expirationService.expireCredentialOfferIfExpired(offer);
     }
 
     /**
@@ -606,9 +687,12 @@ public class CredentialManagementService {
                 .credentialManagement(credentialManagement);
         Optional.ofNullable(requestDto.getTransactionCodeConfig()).ifPresent(txConf -> {
             if (txConf.isUseTransactionCode()) {
-                builder.txCode(createPin(txConf.getLength()));
+                var inputMode = Optional.ofNullable(txConf.getInputMode())
+                        .orElse(TransactionCodeConfigDto.INPUT_MODE_NUMERIC);
+                builder.txCode(createPin(txConf.getLength(), inputMode));
                 builder.txCodeRetries(0);
                 builder.txCodeDescription(txConf.getDescription());
+                builder.txCodeInputMode(inputMode);
             }
         });
         CredentialOffer entity = persistenceService.saveCredentialOffer(builder.build());
@@ -628,36 +712,27 @@ public class CredentialManagementService {
         return newCredentialManagement;
     }
 
+    private static final String ALPHANUMERIC_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+
     /**
-     * Creates a random pin with as many digits
+     * Creates a random pin/tx code with the specified length.
      *
-     * @param length the number of digits for the generated pin to have.
-     * @return a numeric pin of the specified length
+     * @param length    the number of characters for the generated pin to have.
+     * @param inputMode the input mode; {@link TransactionCodeConfigDto#INPUT_MODE_TEXT} yields alphanumeric
+     *                  text, otherwise a numeric pin is generated.
+     * @return a pin of the specified length matching the input mode
      */
-    private String createPin(int length) {
+    private String createPin(int length, String inputMode) {
+        if (TransactionCodeConfigDto.INPUT_MODE_TEXT.equals(inputMode)) {
+            StringBuilder pin = new StringBuilder(length);
+            for (int i = 0; i < length; i++) {
+                pin.append(ALPHANUMERIC_CHARS.charAt(secureRandom.nextInt(ALPHANUMERIC_CHARS.length())));
+            }
+            return pin.toString();
+        }
         long upperBound = Math.powExact(10L, length);
         // Add padding in front
         String format = "%0" + Integer.toString(length) + "d";
         return String.format(format, secureRandom.nextLong(upperBound));
-    }
-
-    /**
-     * Expires a credential offer by updating its state and publishing an event.
-     *
-     * @param credential the credential offer to expire
-     * @return the updated credential offer
-     * @throws BadRequestException if the credential is already in a terminal state
-     */
-    private CredentialOffer expireCredentialOffer(CredentialOffer credential) {
-        var currentStatus = credential.getCredentialStatus();
-
-        if (credential.getCredentialStatus().isTerminalState()) {
-            throw new BadRequestException(
-                    String.format(STATUS_NOT_CHANGEABLE, CredentialOfferStatusType.EXPIRED, currentStatus));
-        }
-
-        stateService.expireOfferAndPublish(credential);
-
-        return credential;
     }
 }

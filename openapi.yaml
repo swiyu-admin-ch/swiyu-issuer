@@ -168,7 +168,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/DeferredCredentialPendingResponse"
         "400":
-          description: Invalid request or validation error
+          description: Invalid request or validation error. Includes error code invalid_proof
+            if the key attestation is invalid or cannot be validated. No details about
+            the cause are returned.
           content:
             application/json:
               schema:
@@ -235,7 +237,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/DeferredCredentialPendingResponse"
         "400":
-          description: Invalid request or validation error
+          description: "Invalid request or validation error, includes error code invalid_proof\
+            \ if the proof or its key attestation is invalid or cannot be validated"
           content:
             application/json:
               schema:
@@ -263,6 +266,13 @@ paths:
                 type: string
         "409":
           description: The requested credential is currently locked by another operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "502":
+          description: The external Business Issuer renewal backend could not be reached
+            during a renewal request
           content:
             application/json:
               schema:
@@ -497,6 +507,41 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/UpdateStatusResponse"
+  /management/api/credentials/v2/{credentialManagementId}:
+    patch:
+      tags:
+      - Credential API
+      summary: Update the status of an offer or the verifiable credential associated
+        with the id. This is only for deferred flows. The status is set to ready for
+        issuance
+      operationId: updateCredentialForDeferredFlowV2
+      parameters:
+      - name: credentialManagementId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCredentialOfferRequestV2"
+        required: true
+      responses:
+        "200":
+          description: Credential status updated
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/UpdateStatusResponse"
+        "400":
+          description: Bad request due to user content or internal call to external
+            service like statuslist
+          content:
+            '*/*':
+              schema:
+                type: string
   /oid4vci/vct/{metadataKey}:
     get:
       tags:
@@ -773,11 +818,20 @@ paths:
         "200":
           description: Credential Issuer Metadata
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -810,11 +864,20 @@ paths:
         "200":
           description: Credential Issuer Metadata
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -847,11 +910,20 @@ paths:
         "200":
           description: Credential Issuer Metadata
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -884,11 +956,20 @@ paths:
         "200":
           description: Credential Issuer Metadata
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -1035,11 +1116,20 @@ paths:
         "200":
           description: OK
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -1078,11 +1168,20 @@ paths:
         "200":
           description: OK
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -1121,11 +1220,20 @@ paths:
         "200":
           description: OK
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -1164,11 +1272,20 @@ paths:
         "200":
           description: OK
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -1207,11 +1324,20 @@ paths:
         "200":
           description: OK
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -1250,11 +1376,20 @@ paths:
         "200":
           description: OK
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -1293,11 +1428,20 @@ paths:
         "200":
           description: OK
           content:
-            '*/*':
+            application/jwt:
+              schema:
+                type: object
+            application/json:
               schema:
                 type: object
         "404":
           description: No credential offer exists for the given tenant id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "410":
+          description: Credential metadata for given tenant id cannot be signed anymore
           content:
             application/json:
               schema:
@@ -1585,6 +1729,8 @@ components:
           example:
             use_tx_code: "true"
             description: Code sent by SMS to +41 000 000 00 00
+            length: 6
+            input_mode: numeric
       required:
       - metadata_credential_supported_id
     CreateCredentialRequest:
@@ -1654,15 +1800,13 @@ components:
           type: array
           description: |2
                  A non-empty array of case sensitive strings that identify the representation of the cryptographic key material that the issued Credential is bound.
-                 Mandatory, as unbound credentials are not accepted.
+                 If missing, credential will be issued as unbound VC.
           items:
             type: string
             description: |2
                    A non-empty array of case sensitive strings that identify the representation of the cryptographic key material that the issued Credential is bound.
-                   Mandatory, as unbound credentials are not accepted.
+                   If missing, credential will be issued as unbound VC.
             pattern: ^jwk$
-          maxItems: 2147483647
-          minItems: 1
         credential_signing_alg_values_supported:
           type: array
           items:
@@ -1688,9 +1832,7 @@ components:
             \ the issuer does not support credential refresh for this configuration.\
             \ If false or omitted, credential refresh must be considered as supported."
       required:
-      - cryptographic_binding_methods_supported
       - format
-      - proof_types_supported
       - vct
     CredentialConfigurationMetadata:
       type: object
@@ -2187,8 +2329,6 @@ components:
     OAuthToken:
       type: object
       properties:
-        scope:
-          type: string
         access_token:
           type: string
         refresh_token:
@@ -2198,6 +2338,8 @@ components:
         expires_in:
           type: integer
           format: int64
+        scope:
+          type: string
       required:
       - access_token
     OauthAccessTokenRequest:
@@ -2260,6 +2402,8 @@ components:
           type: string
           format: uuid
         dpopKey:
+          type: string
+        configuration_id:
           type: string
     RenewalResponse:
       type: object
@@ -2431,6 +2575,57 @@ components:
           format: int32
           default: 6
           description: Integer specifying the length of the Transaction Code.
+        input_mode:
+          type: string
+          default: numeric
+          description: String specifying the input character set of the Transaction
+            Code. Possible values are `numeric` (only digits) and `text` (any characters).
+          enum:
+          - numeric
+          - text
+          pattern: numeric|text
+    UpdateCredentialOfferRequestV2:
+      type: object
+      description: "Update credential offer, mostly used in deferred flow."
+      properties:
+        deferred_offer_ready:
+          type: boolean
+          description: |
+            Sets deferred offers to ready as part of the update.
+            For the state to be ready credential subject data must have been provided at some point in the process.
+        credential_subject_data:
+          type: object
+          additionalProperties: true
+          description: |2
+                User data to be written in the verifiable credential.
+                Will replace previously provided user data.
+          example:
+            lastName: Example
+            firstName: Edward
+        credential_subject_data_jwt:
+          type: string
+          description: |2
+                User data to be written in the verifiable credential as a JWT, for ensuring data integrity.
+                Will replace previously provided user data.
+                JWT must be signed by one of the keys in JWKS_ALLOWLIST.
+                NOTE: If both credential_subject_data AND credential_subject_data_jwt are set, credential_subject_data_jwt will be used
+          example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJsYXN0TmFtZSI6IkV4YW1wbGUiLCJmaXJzdE5hbWUiOiJFZHdhcmQiLCJkYXRlT2ZCaXJ0aCI6IjEuMS4xOTcwIn0.2VMjj1RpJ7jUjn1SJHDwwzqx3kygn88UxSsG5j1uXG8
+        credential_valid_until:
+          type:
+          - string
+          - "null"
+          format: date-time
+          description: Setting for until when the VC shall be valid. XMLSchema dateTimeStamp
+            https://www.w3.org/TR/xmlschema11-2/#dateTimeStamp
+          example: 2010-01-01T19:23:24Z
+        credential_valid_from:
+          type:
+          - string
+          - "null"
+          format: date-time
+          description: Setting for from when the VC shall be valid. XMLSchema dateTimeStamp
+            https://www.w3.org/TR/xmlschema11-2/#dateTimeStamp
+          example: 2010-01-01T18:23:24Z
     UpdateCredentialStatusRequestType:
       type: string
       description: |2

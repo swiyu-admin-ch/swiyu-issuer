@@ -1,18 +1,17 @@
-package ch.admin.bj.swiyu.issuer.oid4vci.intrastructure.web.controller;
+package ch.admin.bj.swiyu.issuer.oid4vci.infrastructure.web.controller;
 
 import ch.admin.bj.swiyu.issuer.PostgreSQLContainerInitializer;
 import ch.admin.bj.swiyu.issuer.common.config.KeyOnlySignatureConfiguration;
 import ch.admin.bj.swiyu.issuer.common.config.SdjwtProperties;
 import ch.admin.bj.swiyu.issuer.common.profile.SwissProfileVersions;
-import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialManagementRepository;
-import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialOfferRepository;
-import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialOfferStatusRepository;
-import ch.admin.bj.swiyu.issuer.domain.credentialoffer.StatusListRepository;
+import ch.admin.bj.swiyu.issuer.domain.credentialoffer.*;
 import ch.admin.bj.swiyu.issuer.domain.openid.metadata.IssuerMetadata;
 import ch.admin.bj.swiyu.issuer.dto.common.ConfigurationOverrideDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialoffer.CreateCredentialOfferRequestDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialoffer.CredentialWithDeeplinkResponseDto;
 import ch.admin.bj.swiyu.issuer.management.infrastructure.web.controller.CredentialOfferTestHelper;
+import ch.admin.bj.swiyu.issuer.service.trustregistry.TrustStatementCacheService;
+import com.github.dockerjava.zerodep.shaded.org.apache.hc.core5.net.URIBuilder;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.ECDSAVerifier;
@@ -20,7 +19,6 @@ import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jwt.JWT;
 import com.nimbusds.jwt.JWTParser;
 import com.nimbusds.jwt.SignedJWT;
-import org.apache.http.client.utils.URLEncodedUtils;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +30,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,7 +39,6 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -66,6 +64,11 @@ class WellKnownControllerIT {
     private ObjectMapper objectMapper;
     @MockitoSpyBean
     private SdjwtProperties sdjwtProperties;
+    /**
+     * Replaces the Caffeine-backed cache so that no Trust Registry network calls are made.
+     */
+    @MockitoBean
+    private TrustStatementCacheService trustStatementCacheService;
     @Autowired
     private CredentialOfferRepository credentialOfferRepository;
     @Autowired
@@ -170,8 +173,8 @@ class WellKnownControllerIT {
                 .getContentAsString(), CredentialWithDeeplinkResponseDto.class));
         var deeplink = createCredentialOfferResponse.getOfferDeeplink();
         var parsedDeeplink = assertDoesNotThrow(() -> new URI(deeplink));
-        var offerQuery = URLEncodedUtils.parse(parsedDeeplink, StandardCharsets.UTF_8);
-        var credentialOffer = offerQuery.getFirst();
+
+        var credentialOffer = new URIBuilder(parsedDeeplink).getFirstQueryParam("credential_offer");
         JsonNode node = assertDoesNotThrow(() -> objectMapper.readTree(credentialOffer.getValue()));
         var tenantId = node.get("credential_issuer").asString().split("http://localhost:8080")[1];
 
@@ -219,8 +222,7 @@ class WellKnownControllerIT {
                 .getContentAsString(), CredentialWithDeeplinkResponseDto.class));
         var deeplink = createCredentialOfferResponse.getOfferDeeplink();
         var parsedDeeplink = assertDoesNotThrow(() -> new URI(deeplink));
-        var offerQuery = URLEncodedUtils.parse(parsedDeeplink, StandardCharsets.UTF_8);
-        var credentialOffer = offerQuery.getFirst();
+        var credentialOffer = new URIBuilder(parsedDeeplink).getFirstQueryParam("credential_offer");
         JsonNode node = assertDoesNotThrow(() -> objectMapper.readTree(credentialOffer.getValue()));
         var tenantId = node.get("credential_issuer").asString().split("http://localhost:8080")[1];
 
@@ -279,7 +281,8 @@ class WellKnownControllerIT {
                 .andExpect(jsonPath("$.credential_request_encryption.jwks.keys[0].alg").value("ECDH-ES")));
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"application/jwt", "*/*"})
     void testGetIssuerSignedMetadataSubject_thenSuccess() throws Exception {
         var url = testHelper.createBasicOfferJsonAndGetTenantID();
         var issuerPublicKey = assertDoesNotThrow(() -> JWK.parseFromPEMEncodedObjects(sdjwtProperties.getPrivateKey()).toECKey().toECPublicKey());
@@ -318,8 +321,9 @@ class WellKnownControllerIT {
         assertTrue(sub.contains("http://localhost:8080"));
     }
 
-    @Test
-    void testGetIssuerMetadata_PreferSigned() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"application/json,application/jwt", "application/json;q=0.1,application/jwt", "*/*"})
+    void testGetIssuerMetadata_PreferSigned(String acceptHeader) throws Exception {
         var issuerPublicKey = assertDoesNotThrow(() -> JWK.parseFromPEMEncodedObjects(sdjwtProperties.getPrivateKey()).toECKey().toECPublicKey());
         var issuerSignatureVerifier = assertDoesNotThrow(() -> new ECDSAVerifier(issuerPublicKey));
 
@@ -327,7 +331,7 @@ class WellKnownControllerIT {
         var url = testHelper.createBasicOfferJsonAndGetTenantID();
         var issuerMetadataResponse = assertDoesNotThrow(() -> mock.perform(get(
                         "%s/.well-known/openid-credential-issuer".formatted(url))
-                        .accept("application/json,application/jwt"))
+                        .accept(acceptHeader))
                 .andExpect(status().isOk())
                 .andReturn());
 
@@ -337,7 +341,7 @@ class WellKnownControllerIT {
 
         var metadataResponse = assertDoesNotThrow(() -> mock.perform(get(
                         "%s/.well-known/openid-configuration".formatted(url))
-                        .accept("application/json,application/jwt"))
+                        .accept(acceptHeader))
                 .andExpect(status().isOk())
                 .andReturn());
 
@@ -382,4 +386,15 @@ class WellKnownControllerIT {
         assertFalse(credentialConfigsSupported.get("university_example_sd_jwt").has("credential_refresh_disabled"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"application/jwt", "*/*"})
+    void getIssuerMetadata_whenGone_thenGone(String acceptHeader) throws Exception {
+        var tenantId = testHelper.createBasicOfferJsonAndGetTenantID();
+        var mgmt = credentialManagementRepository.findByMetadataTenantId(UUID.fromString(tenantId.replace("/", "")));
+        mgmt.get().setCredentialManagementStatusJustForTestUsage(CredentialStatusManagementType.REVOKED);
+        assertDoesNotThrow(() -> mock.perform(get(
+                        "%s/.well-known/openid-credential-issuer".formatted(tenantId))
+                        .accept(acceptHeader))
+                .andExpect(status().isGone()));
+    }
 }

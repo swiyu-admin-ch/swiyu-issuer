@@ -23,4 +23,20 @@ public record ConfigurationOverride(
     public String verificationMethodOrDefault(String defaultValue) {
         return StringUtils.getIfBlank(verificationMethod, () -> defaultValue);
     }
+
+    /**
+     * @return {@code true} if an explicit HSM key id is set. If {@code false} (null or blank),
+     * the default HSM key id from the configuration (HSM_KEY_ID) is used.
+     */
+    public boolean hasKeyId() {
+        return StringUtils.isNotBlank(keyId);
+    }
+
+    /**
+     * @return {@code true} if an explicit HSM key pin is set. If {@code false} (null or blank),
+     * the default HSM key pin from the configuration (HSM_KEY_PIN) is used.
+     */
+    public boolean hasKeyPin() {
+        return StringUtils.isNotBlank(keyPin);
+    }
 }

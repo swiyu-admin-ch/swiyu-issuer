@@ -337,8 +337,9 @@ class SdJwtCredentialTest {
                       {
                         "claim": "Nested object element 1"
                       },
+                      null,
                       {
-                        "claim": "Nested object element 2"
+                        "claim": "Nested object element 3"
                       }
                     ],
                     "object": {
@@ -384,7 +385,8 @@ class SdJwtCredentialTest {
         assertDoesNotThrow(() -> ClaimsPathPointerUtil.validateRequestedClaims(decodedMap, List.of("object", "array_integers", 1), List.of(2)));
         assertDoesNotThrow(() -> ClaimsPathPointerUtil.validateRequestedClaims(decodedMap, List.of("object", "array_integers", 2), List.of(3)));
         assertDoesNotThrow(() -> ClaimsPathPointerUtil.validateRequestedClaims(decodedMap, List.of("object", "array_objects", 0, "claim"), List.of("Nested object element 1")));
-        assertDoesNotThrow(() -> ClaimsPathPointerUtil.validateRequestedClaims(decodedMap, List.of("object", "array_objects", 1, "claim"), List.of("Nested object element 2")));
+        assertDoesNotThrow(() -> ClaimsPathPointerUtil.validateRequestedClaims(decodedMap, List.of("object", "array_objects", 1), null));
+        assertDoesNotThrow(() -> ClaimsPathPointerUtil.validateRequestedClaims(decodedMap, List.of("object", "array_objects", 2, "claim"), List.of("Nested object element 3")));
         assertDoesNotThrow(() -> ClaimsPathPointerUtil.validateRequestedClaims(decodedMap, List.of("object", "object", "claim"), List.of("Nested element")));
         assertDoesNotThrow(() -> ClaimsPathPointerUtil.validateRequestedClaims(decodedMap, List.of("object", "array_arrays", 0, 0), List.of(0)));
         assertDoesNotThrow(() -> ClaimsPathPointerUtil.validateRequestedClaims(decodedMap, List.of("object", "array_arrays", 1, 0), List.of(1)));

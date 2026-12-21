@@ -9,19 +9,119 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- New boolean flag ENABLE_SUSPENDED_RENEWAL to optionally extend renewal flow to also allow suspended credentials.
-  If allowing renewal refer to readme section on renewal to necessary considerations.
+- Add `ACCEPTED_REGISTRY_HOSTS` environment variable to override `application.accepted-registry-hosts`
+  with a comma-separated list (replaces the whole list; the default is the production swiyu registry hosts).
+- Add the optional `tx_code_config.input_mode` property to configure the transaction code input character set
+  `numeric` (default) or `text`. The value is stored and forwarded as `tx_code.input_mode` to the wallet. `(#1640)`
 
 ### Changed
 
-- Update default sizes for encrypted messages to be in MB as in swiss-profile instead of MiB `(#1397)`
-- `cryptographic_binding_methods_supported` and `proof_types_supported` are now mandatory with in compliance with the swiss-profile-issuance but in contrast to the OID4VCI standard `(#1495)`
-- In Key Attestation JWTs iss claim is ignored as defined in swiss-profile-anchor 1.0. `(#1417)`
-- Adjust loglevel in renewal responses from business issuers for HTTP STATUS codes `420`, `451`, `500`, `503` to info instead of error. `(#1344)`
+- Update the PostgreSQL image in `sample.compose.yml` to `postgres:19-alpine` (latest stable) (#1653)
 
 ### Fixed
 
-- DPoP access token binding validation now handles the `DpopValidationException` instead of leaking the low level exception `(#1463)`.
+- Status Registry Token is no longer required to read the public status read endpoint, allowing an issuer configuration
+  with Trust Statements but without Status Lists `(#1674)`
+
+## [5.2.2] - 2026-12-15
+
+### Fixed
+- Signing key verification health checks now verify Ed25519 (`OKP`) signatures instead of assuming an EC key, so Ed25519
+  configurations no longer report the health indicator as `DOWN` (#1729)
+
+## [5.2.1] - 2026-12-11
+
+### Fixed
+- Securosys Primus HSM Ed25519 keys (non-`EdECPrivateKey` implementations) are no longer rejected as "Unsupported key type" by upgrade to generic-java-lib 3.5.2
+
+
+## [5.2.0] - 2026-12-08
+
+### Added
+
+- Add an experimental v2 management endpoint to update deferred credential data and validity dates (#1540).
+- Support Ed25519 for Key Attestations alongside EC keys (#1655).
+
+### Changed
+
+- Upgrade `generic-java-lib` to 3.5.0 for Ed25519 DID resolution support (#1604).
+- Use the Trust Protocol 2.0 endpoint and address pagination issues (#1604).
+- Remove error callbacks triggered only by invalid Holder Key Binding (#1394).
+
+### Fixed
+
+- Expire deferred offers before issuance validation and persist expired state before rejecting an expired pre-authorized
+  code (#1591).
+- Status updates now persist and flush the local status list before synchronizing it
+  with the status registry, rolling back local changes if registry synchronization fails (#830).
+- Log status-registry errors with their HTTP status and response body, and treat 401/403 update failures as
+  configuration errors (#1349).
+- Return 410 GONE for unmaintained VC relationships instead of using potentially deleted HSM keys for signed metadata
+  (#1651).
+- Preserve null values in selectively disclosable arrays (#1396).
+- Honor `Accept` headers, including wildcards, for error responses and signed metadata (#1658).
+- Wait for PostgreSQL to become healthy before starting the issuer in the sample Compose setup.
+
+# [5.1.2] - 2026-12-02
+
+### Added
+
+- New flag `ALLOW_DEFAULT_HSM_KEY_FALLBACK` (default `false`): a `configuration_override` without `key_id` is signed
+  with the default HSM key. See README for details. `(#1654)`
+
+### Fixed
+
+- Blank `key_id` / `key_pin` in a `configuration_override` fall back to the defaults. `(#1654)`
+- A `configuration_override` without `issuer_did` now finds the matching signing key. `(#1654)`
+
+### Security
+
+- Updated Spring Boot to `4.1.3` (Spring Framework `7.0.11`, Spring Security `7.1.3`) and PostgreSQL JDBC driver to
+  `42.7.15` to fix several critical and high Snyk findings.
+
+# [5.1.1] - 2026-11-25
+
+## Security
+
+- Updated Java 25 base image (`eclipse-temurin`) to **`jdk-25.0.5.1+2`** (`25.0.5.1`).
+- Fixes **CVE-2026-114938** (Java4Shell / AVX-512 Base64 intrinsic memory corruption vulnerability) .
+    - Supersedes the temporary JVM workaround (`-XX:-UseBASE64Intrinsics`), which can now be removed from deployment
+      configurations.
+
+## [5.1.0] - 2026-11-10
+
+### Added
+
+- New boolean flag `ENABLE_SUSPENDED_RENEWAL` to optionally extend the renewal flow to also allow suspended credentials.
+  If allowing renewal, refer to the README section on renewal for necessary considerations. `(#1086)`
+- `RenewalRequestDto` now includes the requested `configuration_id`, so the business issuer can return a different
+  configuration than the one used for the initial credential offer. `(#1312)`
+
+### Changed
+
+- Default sizes for encrypted messages are now in MB as in swiss-profile instead of MiB. `(#1397)`
+- The `iss` claim in Key Attestation JWTs is ignored, as defined in swiss-profile-anchor 1.0. `(#1417)`
+- Tenant-specific issuer metadata responds with `410 GONE` instead of `500 INTERNAL ERROR` when the latest credential
+  offer of the tenant is `EXPIRED` or `CANCELLED`. `(#1323)`
+- Log level for business issuer renewal responses with HTTP status `420`, `451`, `500`, `503` lowered from error to
+  info. `(#1344)`
+- Faulty configuration now raises a configuration exception instead of a Bad Request. `(#1213)`
+- Better matching error descriptions in responses and `openapi.yaml`. `(#1085, #215)`
+- Documentation: DID references updated from `did:tdw` to `did:webvh`. `(#1473)`
+
+### Fixed
+
+- DPoP access token binding validation handles `DpopValidationException` instead of leaking the low-level exception.
+  `(#1463)`
+- Exception message for failed signing of tenant-specific issuer metadata no longer contains an unresolved `%s`
+  placeholder. `(#1323)`
+- Key Attestation no longer resolves DID documents from outside the accepted registries. `(#1416)`
+- `tx_code_config` falls back to the documented default length of 6 when `length` is omitted (previously an internal
+  server error). `(#1418)`
+- Scheduled credential offer expiration no longer aborts when a single offer cannot be processed. Offers expire one by
+  one in separate transactions, and broken offers are logged and skipped. `(#1229)`
+- Status list token handling now uses the generic library. `(#1213)`
+- Regression in SCID linkage between webvh and DID document fixed by updating to did-resolver 2.10.1. `(#1516)`
 
 ## [5.0.1] - 2026-10-15
 

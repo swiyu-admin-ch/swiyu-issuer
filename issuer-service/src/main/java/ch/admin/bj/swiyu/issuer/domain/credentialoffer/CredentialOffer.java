@@ -9,7 +9,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
 import lombok.extern.slf4j.Slf4j;
-
 import org.apache.commons.lang3.StringUtils;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -20,6 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.*;
 
+import static ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialOfferStatusType.getExpirableStates;
 import static java.util.Objects.nonNull;
 
 /**
@@ -133,7 +133,7 @@ public class CredentialOffer {
      */
     @Column(name = "tx_code")
     private String txCode;
-    
+
     /**
      * Number of retries the wallet attempted to provide the correct tx_code
      */
@@ -141,11 +141,19 @@ public class CredentialOffer {
     private int txCodeRetries;
 
     /**
-     * Description with reminder for the wallet to display to the holder where to find the tx_code. 
+     * Description with reminder for the wallet to display to the holder where to find the tx_code.
      * eg: Sent by SMS
      */
     @Column(name = "tx_code_description")
     private String txCodeDescription;
+
+    /**
+     * Input character set the wallet should use when entering the tx_code.
+     * Possible values are {@code numeric} (only digits) and {@code text} (any characters).
+     * Set by the service layer when a transaction code is used.
+     */
+    @Column(name = "tx_code_input_mode")
+    private String txCodeInputMode;
 
     /**
      * Timestamp after which the credential offer or the deferred credential offer will be regarded as expired.
@@ -194,7 +202,7 @@ public class CredentialOffer {
      */
     public static Map<String, Object> readOfferData(Object offerData, Boolean isDeferred) {
         if (offerData instanceof String string) {
-            return readOfferDataString(string);
+            return readOfferDataJWTDataIntegrityProtected(string);
         } else if (offerData instanceof Map<?, ?>) {
             return readOfferDataMap((Map<?, ?>) offerData);
         } else if (Boolean.TRUE.equals(isDeferred)) {
@@ -205,9 +213,9 @@ public class CredentialOffer {
     }
 
     /**
-     * Data Integrity Protected Data
+     * Bring the Data Integrity Protected Offer Data into the standardized offer data form for later processing
      */
-    private static Map<String, Object> readOfferDataString(String offerData) {
+    public static Map<String, Object> readOfferDataJWTDataIntegrityProtected(String offerData) {
         var metadata = new LinkedHashMap<String, Object>();
 
         metadata.put("data", offerData);
@@ -216,7 +224,10 @@ public class CredentialOffer {
         return metadata;
     }
 
-    private static Map<String, Object> readOfferDataMap(Map<?, ?> offerData) {
+    /**
+     * Bring the credential subject data into the standardized offer data form for later processing
+     */
+    public static Map<String, Object> readOfferDataMap(Map<?, ?> offerData) {
         var metadata = new LinkedHashMap<String, Object>();
 
         var mapper = new ObjectMapper();
@@ -231,6 +242,15 @@ public class CredentialOffer {
     public boolean hasExpirationTimeStampPassed() {
         return this.offerExpirationTimestamp != null &&
                 Instant.now().isAfter(Instant.ofEpochSecond(this.offerExpirationTimestamp));
+    }
+
+    /**
+     * Checks whether the offer has an expiration timestamp in the past that still needs to be processed.
+     *
+     * @return {@code true} if the offer is not terminated and its expiration timestamp has passed
+     */
+    public boolean hasUnprocessedExpiration() {
+        return getExpirableStates().contains(this.getCredentialStatus()) && hasExpirationTimeStampPassed();
     }
 
     public void initializeDeferredState(UUID transactionId,
@@ -265,6 +285,22 @@ public class CredentialOffer {
         return this.getCredentialStatus().isProcessable();
     }
 
+    /**
+     * Checks whether the offer is ready to be issued immediately.
+     *
+     * @return {@code true} if the offer status is {@link CredentialOfferStatusType#READY}
+     */
+    public boolean isReadyOffer() {
+        return getCredentialStatus() == CredentialOfferStatusType.READY;
+    }
+
+    /**
+     * Checks whether the offer has reached a terminal state ({@link CredentialOfferStatusType#EXPIRED},
+     * {@link CredentialOfferStatusType#CANCELLED} or {@link CredentialOfferStatusType#ISSUED}) and can no longer
+     * be processed.
+     *
+     * @return {@code true} if the offer status is a terminal state
+     */
     public boolean isTerminatedOffer() {
         return this.getCredentialStatus().isTerminalState();
     }

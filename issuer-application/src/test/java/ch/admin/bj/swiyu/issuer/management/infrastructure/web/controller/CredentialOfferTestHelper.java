@@ -3,9 +3,10 @@ package ch.admin.bj.swiyu.issuer.management.infrastructure.web.controller;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.*;
 import ch.admin.bj.swiyu.issuer.dto.credentialoffer.CredentialWithDeeplinkResponseDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialofferstatus.CredentialStatusTypeDto;
+import ch.admin.bj.swiyu.statuslist.TokenStatusList;
+import com.github.dockerjava.zerodep.shaded.org.apache.hc.core5.net.URIBuilder;
 import com.jayway.jsonpath.JsonPath;
 import com.jayway.jsonpath.PathNotFoundException;
-import org.apache.http.client.utils.URLEncodedUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -13,7 +14,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -77,8 +77,7 @@ public class CredentialOfferTestHelper {
                 .getContentAsString(), CredentialWithDeeplinkResponseDto.class));
         var deeplink = createCredentialOfferResponse.getOfferDeeplink();
         var parsedDeeplink = assertDoesNotThrow(() -> new URI(deeplink));
-        var offerQuery = URLEncodedUtils.parse(parsedDeeplink, StandardCharsets.UTF_8);
-        var credentialOffer = offerQuery.getFirst();
+        var credentialOffer = new URIBuilder(parsedDeeplink).getFirstQueryParam("credential_offer");
         var parsedOffer = assertDoesNotThrow(
                 () -> objectMapper.readValue(credentialOffer.getValue(), Map.class));
         return assertDoesNotThrow(() -> new URI(parsedOffer.get("credential_issuer").toString()).getPath());
@@ -118,7 +117,7 @@ public class CredentialOfferTestHelper {
         var statusList = statusListRepository.findById(byOfferStatusId.stream().findFirst().orElseThrow().getId().getStatusListId()).orElseThrow();
         byOfferStatusId.forEach(status -> {
             try {
-                var tokenState = TokenStatusListToken.loadTokenStatusListToken(2, statusList.getStatusZipped(), 204800).getStatus(status.getId().getIndex());
+                var tokenState = TokenStatusList.loadTokenStatusListToken(2, statusList.getStatusZipped(), 204800).getStatus(status.getId().getIndex());
                 var expectedState = switch (statusType) {
                     case INIT, OFFERED, CANCELLED, IN_PROGRESS, EXPIRED, DEFERRED, READY, ISSUED, REQUESTED ->
                             TokenStatusListBit.VALID.getValue();
@@ -136,8 +135,8 @@ public class CredentialOfferTestHelper {
         return String.format("%s?credentialStatus=%s", getStatusUrl(id), credentialStatus);
     }
 
-    TokenStatusListToken loadTokenStatusListToken(int bits, String lst) throws IOException {
-        return TokenStatusListToken.loadTokenStatusListToken(bits, lst, 204800);
+    TokenStatusList loadTokenStatusListToken(int bits, String lst) throws IOException {
+        return TokenStatusList.loadTokenStatusListToken(bits, lst, 204800);
     }
 
     String getStatusUrl(UUID id) {

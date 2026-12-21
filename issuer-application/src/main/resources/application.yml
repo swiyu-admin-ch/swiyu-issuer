@@ -189,6 +189,9 @@ application:
   business-issuer-renewal-api-key-header: "${BUSINESS_ISSUER_RENEWAL_API_KEY_HEADER:}"
   business-issuer-renewal-api-key-value: "${BUSINESS_ISSUER_RENEWAL_API_KEY_VALUE:}"
   enable-suspended-renewal: "${ENABLE_SUSPENDED_RENEWAL:false}"
+  # Use the default HSM key when a configuration override has its own verification method but no key_id.
+  # Only enable if that verification method references the public key of the default HSM key in the DID document.
+  allow-default-hsm-key-fallback: "${ALLOW_DEFAULT_HSM_KEY_FALLBACK:false}"
   tx-code-retries: "${CREDENTIAL_OFFER_TX_CODE_RETRIES:4}" # Number of retires a holder has to provide the correct transaction code when fetching the initial access token. 4 retries means a holder has 5 attempts in total
 
   # JSON file holding OpenID Connect configuration
@@ -248,14 +251,13 @@ application:
       # Signing Key for Selective Disclosure JWT Verifiable Credentials
       private-key: "${secret.key.sdjwt.key:${SDJWT_KEY:}}"
       # Data used to interact with other parties in this case the public key => verifies that the signer can use the associated private key
-      # eg: did:tdw:<base-registry-url>:<issuer_uuid>#<sdjwt-public-key-fragment>
+      # eg: did:webvh:<base-registry-url>:<issuer_uuid>#<sdjwt-public-key-fragment>
       verification-method: "${DID_SDJWT_VERIFICATION_METHOD:}"
   url-rewrite:
     mapping: "${URL_REWRITE_MAPPING:{}}"
-  accepted-registry-hosts:
-    - "trust-reg.trust-infra.swiyu.admin.ch"
-    - "status-reg.trust-infra.swiyu.admin.ch"
-    - "identifier-reg.trust-infra.swiyu.admin.ch"
+  # Comma-separated list of accepted registry hosts. Replaces the default list entirely (lists are not merged).
+  # Defaults to the production registry hosts of the swiyu trust infrastructure.
+  accepted-registry-hosts: ${ACCEPTED_REGISTRY_HOSTS:trust-reg.trust-infra.swiyu.admin.ch,status-reg.trust-infra.swiyu.admin.ch,identifier-reg.trust-infra.swiyu.admin.ch}
   signed-metadata-enabled: ${ENABLE_SIGNED_METADATA:true}
   automatic-status-list-synchronization-disabled: ${DISABLE_STATUS_LIST_SYNCHRONIZATION:false}
 

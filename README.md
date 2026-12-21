@@ -300,7 +300,7 @@ The Generic Issuer service is configured using environment variables.
 | OPENID_CONFIG_FILE                               | JSON file containing the OpenID Connect Configuration of the Issuer. Placeholder replacement is done as described in Config File Placeholders                                                                                                                                                                                                                                                                                                                 |
 | METADATA_CONFIG_FILE                             | The OID4VCI Metadata as a json. Placeholder replacement is done as described in Config File Placeholders. For details on the OID4VCI Metadata consult the OID4VCI Specification.                                                                                                                                                                                                                                                                              |
 | SDJWT_KEY (Optional - See HSM)                   | The private key used to sign SD-JWT Credentials. The matching public key must be published on the base registry for verification. - Not recommended.                                                                                                                                                                                                                                                                                                          |
-| DID_SDJWT_VERIFICATION_METHOD                    | The full DID with fragment as used to find the public key for sd-jwt VCs in the DID Document. eg: `did:tdw:<base-registry-url>:<issuer_uuid>#<sd-jwt-public-key-fragment>`                                                                                                                                                                                                                                                                                    |
+| DID_SDJWT_VERIFICATION_METHOD                    | The full DID with fragment as used to find the public key for sd-jwt VCs in the DID Document. eg: `did:webvh:<base-registry-url>:<issuer_uuid>#<sd-jwt-public-key-fragment>`                                                                                                                                                                                                                                                                                    |
 | MIN_DEFERRED_OFFER_WAITING_SECONDS               | For the deferred flow. Polling interval for the deferred flow. Defines how long a wallet should wait after receiving the transaction_id until it tries to fetch the actual credential. This value will be shown as `interval` in the deferred response.                                                                                                                                                                                                       |
 | DEFERRED_OFFER_VALIDITY_SECONDS                  | For the deferred flow. Defines how long (in seconds) an offer can be in the deferred / ready state until it is expired.                                                                                                                                                                                                                                                                                                                                       |
 | URL_REWRITE_MAPPING                              | Json object for url replacements during rest client call. Key represents the original url and value the one which should be used instead (e.g. {"https://mysample1.ch":"https://somethingdiffeerent1.ch"})                                                                                                                                                                                                                                                    |
@@ -314,7 +314,7 @@ The Generic Issuer service is configured using environment variables.
 | Variable                                             | Description                                                                                                                                                                                                 | Default  |
 |:-----------------------------------------------------|:------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|:---------|
 | STATUS_LIST_KEY                                      | Private Signing Key for the status list vc, the matching public key should be published on the base registry                                                                                                | _(none)_ |
-| DID_STATUS_LIST_VERIFICATION_METHOD                  | Verification Method (id of the public key as in did doc) of the public part of the status list signing key. Contains the whole did:tdw:....#keyFragment                                                     | _(none)_ |
+| DID_STATUS_LIST_VERIFICATION_METHOD                  | Verification Method (id of the public key as in did doc) of the public part of the status list signing key. Contains the whole did:webvh:....#keyFragment                                                     | _(none)_ |
 | SWIYU_PARTNER_ID                                     | Your business partner id. This is provided by the swiyu portal.                                                                                                                                             | _(none)_ |
 | SWIYU_STATUS_REGISTRY_API_URL                        | The api url to use for requests to the status registry api. This is provided by the swiyu portal.                                                                                                           | _(none)_ |
 | SWIYU_STATUS_REGISTRY_TOKEN_URL                      | The token url to get authentication to use the status registry api. This is provided by the swiyu portal.                                                                                                   | _(none)_ |
@@ -337,6 +337,7 @@ if `SWIYU_TRUST_REGISTRY_API_URL` is not set, trust statement caching is disable
 | SWIYU_TRUST_REGISTRY_MAX_CACHE_SIZE            | Maximum number of distinct issuer DIDs to cache trust statements for. Prevents unbounded memory growth.                                                                                                                                                                                                                                                                                                                             | `1000`   |
 | SWIYU_TRUST_REGISTRY_CLOCK_SKEW_BUFFER_SECONDS | Buffer in seconds subtracted from the JWT `exp` claim before caching. Ensures that served statements are still valid when received by downstream consumers, accounting for clock skew and network latency.                                                                                                                                                                                                                          | `60`     |
 | SWIYU_TRUST_REGISTRY_MAX_CACHE_TTL_SECONDS     | Optional hard upper bound for the trust statement cache TTL in seconds. When set, the effective TTL is `min(exp-based TTL, max-cache-ttl-seconds)`. Recommended: set to the same value as `PUBLIC_KEY_CACHE_TTL_MILLI` (converted to seconds) to avoid serving trust statements whose referenced DID key has already been rotated out of the public key cache. If not set, the TTL is derived exclusively from the JWT `exp` claim. | _(none)_ |
+| ACCEPTED_REGISTRY_HOSTS                         | Comma-separated list of registry hosts allowed for trust statement JWT validation. Used as an allowlist, e.g. when resolving attestation provider / registry keys. Setting this variable replaces the whole default list (lists are not merged). Example for the sandbox environment: `trust-reg.trust-infra.swiyu.admin.ch,status-reg.trust-infra.swiyu.admin.ch,identifier-reg.trust-infra.swiyu.admin.ch,trust-reg.trust-infra.swiyu-int.admin.ch,status-reg.trust-infra.swiyu-int.admin.ch,identifier-reg.trust-infra.swiyu-int.admin.ch`. | `trust-reg.trust-infra.swiyu.admin.ch,status-reg.trust-infra.swiyu.admin.ch,identifier-reg.trust-infra.swiyu.admin.ch` |
 
 #### Refresh functionality
 
@@ -491,6 +492,16 @@ you do this depends on the image variant you deploy (see
 | HSM_STATUS_KEY_PIN            | Optional pin to unlock the status list key. If not set will use HSM_KEY_PIN                                                                                                                |
 | HSM_CONFIG_PATH               | File Path to the HSM config file when using [Sun PKCS11 provider](https://docs.oracle.com/en/java/javase/22/security/pkcs11-reference-guide1.html)                                         |
 
+> [!NOTE]
+> When a `configuration_override` is used with an HSM, null or blank `key_id` / `key_pin` values fall back to the
+> default `HSM_KEY_ID` / `HSM_KEY_PIN`. If the override contains a `verification_method` that differs from the default
+> one and no `key_id` is set, a matching entry from the configured signing keys is used. If none matches, the request
+> fails, unless `ALLOW_DEFAULT_HSM_KEY_FALLBACK=true` is set, in which case the default HSM key is used.
+
+| Name                           | Description                                                                                                                                                                                                                                               |
+|--------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| ALLOW_DEFAULT_HSM_KEY_FALLBACK | (Default: false) Sign with the default HSM key when a `configuration_override` has its own `verification_method` but no `key_id`, and no configured signing key matches. Only enable if that `verification_method` references the public key of the default HSM key in the DID document. Otherwise the issued credentials, status lists and signed metadata cannot be verified. |
+
 ### Config Files
 
 Config Files can be mounted in the container. For further details please refer to the cookbooks.
@@ -623,13 +634,13 @@ Errors which concern the issuing process also create callbacks.
 
 Callback Object Structure
 
-| Field             | Description                                                                                                            |
-|-------------------|------------------------------------------------------------------------------------------------------------------------|
-| subject_id        | ID of the element the callback is about. For now the management id of the credential                                   |
-| event_type        | VC_STATUS_CHANGED or ISSUANCE_ERROR                                                                                    |
-| event             | The new VC state if event_type is VC_STATUS_CHANGED. If ISSUANCE_ERROR one of OAUTH_TOKEN_EXPIRED or KEY_BINDING_ERROR |
-| event_description | Human readable details.                                                                                                |
-| timestamp         | timestamp the event occurred. Can differ from the time it is sent.                                                     |
+| Field             | Description                                                                                                                 |
+|-------------------|-----------------------------------------------------------------------------------------------------------------------------|
+| subject_id        | ID of the element the callback is about. For now the management id of the credential                                        |
+| event_type        | VC_STATUS_CHANGED, VC_DEFERRED or ISSUANCE_ERROR                                                                            |
+| event             | The new VC state if event_type is VC_STATUS_CHANGED. If ISSUANCE_ERROR currently only STATUS_LIST_UPDATE_FAILED is possible |
+| event_description | Human readable details.                                                                                                     |
+| timestamp         | timestamp the event occurred. Can differ from the time it is sent.                                                          |
 
 #### Credential Renewal Call
 
@@ -653,6 +664,13 @@ in [OpenAPI](openapi.yaml).
 
 Renewal requests are by default refused for credentials which are revoked or suspended. It is possible to use
 `ENABLE_SUSPENDED_RENEWAL` to allow suspended credentials to be renewed.
+>[!NOTE]
+>When using the `configuration_override` functionality during the renewal process, the override from the most recent renewal is used for the signed metadata. If no renewal has taken place yet, the initial override is used instead.
+
+> [!WARNING]
+>If you use the `configuration_override` functionality, for example when using an HSM, make sure that the keys used in the configuration override from the last renewal or initial issuance are kept. Otherwise, the signed_metadata functionality may fail, potentially causing the entire renewal process to fail.
+
+
 > [!WARNING]
 >Allowing renewal of suspended credentials should be done only with great care.
 All credentials are created initially with the valid state - this is the initial state of all status list indexes.
@@ -745,6 +763,7 @@ erDiagram
         TEXT tx_code
         INTEGER tx_code_retries
         TEXT tx_code_description
+        TEXT tx_code_input_mode
     }
 
     CREDENTIAL_OFFER_STATUS {
@@ -970,6 +989,9 @@ example the:
 
 These endpoints can be used if the custom header `SWIYU-API-Version=2` is set in the request. These endpoints are not
 yet pen-tested.
+
+The `tx_code_config` property and the `/management/api/credentials/v2/{credentialManagementId}` endpoint are also
+experimental; see [EXPERIMENTAL.md](./EXPERIMENTAL.md).
 
 #### Setup a local environment
 

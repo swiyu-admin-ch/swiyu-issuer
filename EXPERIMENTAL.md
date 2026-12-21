@@ -1,12 +1,14 @@
 # EXPERIMENTAL FEATURES
-These variables are part of experimental features - use at own risk.
-Not setting these variables will keep the feature deactivated.
 
-* SWIYU_TRUST_REGISTRY_API_URL
-* SWIYU_TMS_AUTHORING_URL
-* STATUS_LIST_CACHE_TTL_MILLI
-* SWIYU_TRUST_REGISTRY_MAX_CACHE_TTL_SECONDS
-* SWIYU_TMS_AUTHORING_URL
+The following features are experimental and should be used at your own risk.
 
-When creating a credential offer (In OpenAPI CreateCredentialOfferRequest) following properties are experimental. The features behind these are NOT production ready.
-* tx_code_config
+When creating a credential offer, the following property in OpenAPI `CreateCredentialOfferRequest` is experimental and
+not production ready.
+
+* `tx_code_config`
+
+Not setting `tx_code_config` keeps transaction-code functionality deactivated.
+
+The new management endpoint is still being tested in end-to-end tests and may have unexpected behaviour.
+
+* /management/api/credentials/v2/{credentialManagementId}

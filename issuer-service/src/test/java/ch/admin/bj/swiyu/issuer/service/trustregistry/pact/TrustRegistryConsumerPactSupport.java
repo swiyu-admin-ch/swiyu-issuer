@@ -1,7 +1,7 @@
 package ch.admin.bj.swiyu.issuer.service.trustregistry.pact;
 
 import au.com.dius.pact.consumer.MockServer;
-import ch.admin.bj.swiyu.core.trust.client.api.TrustProtocol20Api;
+import ch.admin.bj.swiyu.core.trust.client.api.Statements20Api;
 import ch.admin.bj.swiyu.core.trust.client.invoker.ApiClient;
 import ch.admin.bj.swiyu.issuer.common.config.SwiyuProperties;
 import ch.admin.bj.swiyu.issuer.service.enc.CacheMaintenanceService;
@@ -21,7 +21,7 @@ final class TrustRegistryConsumerPactSupport {
     static final String PROVIDER = "swiyu-trust-registry";
 
     static final String ISSUER_DID =
-            "did:tdw:QmYyQSo1c1Ym7orWxLYvCrzRLZad5ZxQ8HkBLyEE4RRBB1:identifier.admin.ch:api:v1:did";
+            "did:webvh:QmYyQSo1c1Ym7orWxLYvCrzRLZad5ZxQ8HkBLyEE4RRBB1:identifier.admin.ch:api:v1:did";
     static final String VCT_ELFA = "https://example.ch/vct/elfa";
     static final String VCT_MDL = "https://example.ch/vct/mdl";
 
@@ -46,7 +46,7 @@ final class TrustRegistryConsumerPactSupport {
         when(swiyuProperties.trustRegistry()).thenReturn(trustRegistryProperties);
 
         return new TrustStatementCacheService(
-                new TrustProtocol20Api(apiClient),
+                new Statements20Api(apiClient),
                 swiyuProperties,
                 mock(TrustStatementValidator.class),
                 mock(CacheMaintenanceService.class));

@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 import ch.admin.bj.swiyu.issuer.common.config.ApplicationProperties;
+import ch.admin.bj.swiyu.issuer.common.exception.CredentialOfferNotProcessableOAuthException;
 import ch.admin.bj.swiyu.issuer.common.exception.InvalidTxCodeException;
 import ch.admin.bj.swiyu.issuer.common.exception.OAuthException;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialManagement;
@@ -22,7 +23,6 @@ import ch.admin.bj.swiyu.issuer.domain.credentialoffer.CredentialStatusManagemen
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.statemachine.CredentialStateMachineConfig;
 import ch.admin.bj.swiyu.issuer.dto.oid4vci.OAuthTokenDto;
 import ch.admin.bj.swiyu.issuer.dto.oid4vci.OAuthTokenTypeDto;
-import ch.admin.bj.swiyu.issuer.service.offer.CredentialOfferUtil;
 import ch.admin.bj.swiyu.issuer.service.webhook.EventProducerService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -39,6 +39,7 @@ public class OAuthService {
     private final CredentialOfferRepository credentialOfferRepository;
     private final CredentialManagementRepository credentialManagementRepository;
     private final CredentialStateMachine credentialStateMachine;
+    private final CredentialOfferExpirationService credentialOfferExpirationService;
 
     /**
      * Issues an OAuth token for a given pre-authorization code created by issuer
@@ -68,14 +69,15 @@ public class OAuthService {
      * @throws OAuthException         when the provided preAuth code was incorrect, already used or too many attempts with incorrect txCode were made
      * @throws InvalidTxCodeException when the provided txCode was incorrect. This indicates that it should be tried again with a different txCode
      */
-    @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {InvalidTxCodeException.class})
+    @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = {InvalidTxCodeException.class,
+            CredentialOfferNotProcessableOAuthException.class})
     public CredentialOffer getCredentialOfferWithTokenRequestData(String preAuthCode, String txCode) {
         CredentialOffer offer = getCredentialOfferByPreAuthCode(preAuthCode);
 
         if (offer.getCredentialStatus() != CredentialOfferStatusType.OFFERED) {
             log.debug("Refused to issue OAuth token. Credential offer {} has already state {}.", offer.getId(),
                     offer.getCredentialStatus());
-            throw OAuthException.invalidGrant("Credential Offer has already been used");
+            throw new CredentialOfferNotProcessableOAuthException("Credential Offer has already been used");
         }
 
         if (offer.requiresTransactionCode()) {
@@ -226,7 +228,7 @@ public class OAuthService {
     }
 
     private Optional<CredentialOffer> getExpirationCheckedCredentialOffer(Optional<CredentialOffer> credentialOffer) {
-        return credentialOffer.map(offer -> CredentialOfferUtil.getExpirationCheckedCredentialOffer(offer, credentialStateMachine, credentialOfferRepository));
+        return credentialOffer.map(credentialOfferExpirationService::expireCredentialOfferIfExpired);
     }
 
     /**

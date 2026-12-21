@@ -1,14 +1,15 @@
 package ch.admin.bj.swiyu.issuer.service.credential;
 
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.statemachine.CredentialStateMachineConfig;
-import ch.admin.bj.swiyu.issuer.dto.callback.CallbackErrorEventTypeDto;
 import ch.admin.bj.swiyu.issuer.dto.oid4vci.CredentialEnvelopeDto;
 import ch.admin.bj.swiyu.issuer.dto.oid4vci.DeferredCredentialEndpointRequestDto;
+import ch.admin.bj.swiyu.issuer.common.exception.CredentialOfferNotProcessableException;
 import ch.admin.bj.swiyu.issuer.common.exception.OAuthException;
 import ch.admin.bj.swiyu.issuer.common.exception.Oid4vcException;
 import ch.admin.bj.swiyu.issuer.domain.credentialoffer.*;
 import ch.admin.bj.swiyu.issuer.domain.openid.credentialrequest.CredentialResponseEncryptionClass;
 import ch.admin.bj.swiyu.issuer.service.CredentialBuilder;
+import ch.admin.bj.swiyu.issuer.service.CredentialOfferExpirationService;
 import ch.admin.bj.swiyu.issuer.service.offer.CredentialFormatFactory;
 import ch.admin.bj.swiyu.issuer.service.enc.JweService;
 import ch.admin.bj.swiyu.issuer.service.OAuthService;
@@ -39,9 +40,11 @@ public class DeferredCredentialService {
     private final OAuthService oAuthService;
     private final EventProducerService eventProducerService;
     private final CredentialStateMachine credentialStateMachine;
+    private final CredentialOfferExpirationService credentialOfferExpirationService;
 
     /**
      * Issues a deferred credential using the OID4VCI 2.0 flow.
+     * Caller must have made sure that they still wish to create the credential - e.g. the offer is not expired.
      *
      * @param deferredCredentialRequest request payload containing transaction and credential parameters
      * @param accessToken               access token authorizing issuance for the transaction
@@ -63,7 +66,7 @@ public class DeferredCredentialService {
         var credentialEnvelopeDto = buildEnvelope(credentialOffer, responseEncryption);
 
         // Only mark issuance completed if the offer is READY (do nothing if still in DEFERRED)
-        if (isOfferReady(credentialOffer)) {
+        if (credentialOffer.isReadyOffer()) {
             markIssuanceCompleted(credentialOffer, credentialMgmt);
         }
 
@@ -86,7 +89,7 @@ public class DeferredCredentialService {
                 .holderBindings(credentialOffer.getHolderJWKs())
                 .credentialType(credentialOffer.getMetadataCredentialSupportedId());
         // Depending on the offer status, build either a ready credential or a deferred one
-        if (isOfferReady(credentialOffer)) {
+        if (credentialOffer.isReadyOffer()) {
             return credentialBuilder
                     .buildCredentialEnvelope();
         } else {
@@ -129,18 +132,15 @@ public class DeferredCredentialService {
             DeferredCredentialEndpointRequestDto deferredCredentialRequest,
             String accessToken) {
 
-        CredentialOffer credentialOffer = getCredentialOfferByTransactionIdAndAccessToken(
-                deferredCredentialRequest.transactionId(),
-                accessToken);
-
-        CredentialManagement mgmt = credentialOffer.getCredentialManagement();
+        CredentialOffer credentialOffer = credentialOfferExpirationService.expireCredentialOfferIfExpired(
+                getCredentialOfferByTransactionIdAndAccessToken(
+                        deferredCredentialRequest.transactionId(),
+                        accessToken));
 
         validateOfferProcessable(credentialOffer);
-        isOfferReady(credentialOffer);
-        validateTokenNotExpired(credentialOffer, mgmt);
 
         // Only validate presence of credential request when the offer is READY (i.e., not DEFERRED)
-        if (isOfferReady(credentialOffer)) {
+        if (credentialOffer.isReadyOffer()) {
             validateCredentialRequestPresent(credentialOffer);
         }
 
@@ -152,38 +152,13 @@ public class DeferredCredentialService {
      */
     void validateOfferProcessable(CredentialOffer credentialOffer) {
         if (!credentialOffer.isProcessableOffer()) {
-            throw new Oid4vcException(CREDENTIAL_REQUEST_DENIED,
+            throw new CredentialOfferNotProcessableException(
                     "The credential cannot be issued anymore, the offer was either cancelled or expired",
                     Map.of(
                             "offerId", credentialOffer.getId(),
                             "transactionId", credentialOffer.getTransactionId(),
                             "status", credentialOffer.getCredentialStatus()
                     ));
-        }
-    }
-
-    /**
-     * Ensures the offer is marked READY before issuing.
-     */
-    boolean isOfferReady(CredentialOffer credentialOffer) {
-        if (credentialOffer.getCredentialStatus() == CredentialOfferStatusType.READY) {
-            return true;
-        }
-        return false;
-    }
-
-    /**
-     * Ensures the access token associated to the management entry is still valid; emits error events when expired.
-     */
-    void validateTokenNotExpired(CredentialOffer credentialOffer, CredentialManagement mgmt) {
-        if (mgmt.hasTokenExpirationPassed()) {
-            log.info("Received AccessToken for deferred credential offer {} was expired.", credentialOffer.getId());
-
-            eventProducerService.produceErrorEvent("AccessToken expired, offer is stuck in READY",
-                    CallbackErrorEventTypeDto.OAUTH_TOKEN_EXPIRED,
-                    credentialOffer);
-
-            throw OAuthException.invalidRequest("AccessToken expired.");
         }
     }
 

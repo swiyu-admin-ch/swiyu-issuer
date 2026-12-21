@@ -3,6 +3,7 @@ package ch.admin.bj.swiyu.issuer.infrastructure.web.signer;
 import ch.admin.bj.swiyu.issuer.domain.openid.metadata.IssuerMetadata;
 import ch.admin.bj.swiyu.issuer.dto.exception.ApiErrorDto;
 import ch.admin.bj.swiyu.issuer.dto.oid4vci.OAuthAuthorizationServerMetadataDto;
+import ch.admin.bj.swiyu.issuer.infrastructure.web.MediaTypeUtil;
 import ch.admin.bj.swiyu.issuer.service.MetadataService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -11,12 +12,10 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -36,16 +35,7 @@ import java.util.UUID;
 @RequestMapping
 public class WellKnownController {
 
-    private static final MediaType CONTENT_TYPE_APPLICATION_JWT = MediaType.parseMediaType("application/jwt");
     private final MetadataService metadataService;
-
-    private static boolean expectsSignedResponse(String acceptHeader) {
-        if (StringUtils.isEmpty(acceptHeader)) {
-            return false;
-        }
-        List<MediaType> mediaTypes = MediaType.parseMediaTypes(acceptHeader);
-        return mediaTypes.stream().anyMatch(m -> m.equalsTypeAndSubtype(CONTENT_TYPE_APPLICATION_JWT) && m.getQualityValue() != 0);
-    }
 
     /**
      * Returns OAuth 2.0 / OpenID Connect Authorization Server metadata.
@@ -129,7 +119,7 @@ public class WellKnownController {
             })
     public Object getIssuerMetadata(@RequestHeader(HttpHeaders.ACCEPT) String acceptHeader) {
         // Unwrap the object from the spring cache object.
-        if (expectsSignedResponse(acceptHeader)) {
+        if (MediaTypeUtil.acceptsJWTResponse(acceptHeader)) {
             return metadataService.getSignedIssuerMetadataWithTS();
         }
         return metadataService.getUnsignedIssuerMetadata();
@@ -139,13 +129,22 @@ public class WellKnownController {
             "/{tenantId}/.well-known/openid-credential-issuer",
             "/oid4vci/{tenantId}/.well-known/openid-credential-issuer",
             "/.well-known/openid-credential-issuer/{tenantId}",
-            "/.well-known/openid-credential-issuer/oid4vci/{tenantId}"})
+            "/.well-known/openid-credential-issuer/oid4vci/{tenantId}"},
+            produces = {"application/jwt", "application/json"})
     @Operation(summary = "Information about credentials which can be issued.",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Credential Issuer Metadata"),
                     @ApiResponse(
                             responseCode = "404",
                             description = "No credential offer exists for the given tenant id",
+                            content = @Content(
+                                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                                    schema = @Schema(implementation = ApiErrorDto.class)
+                            )
+                    ),
+                    @ApiResponse(
+                            responseCode = "410",
+                            description = "Credential metadata for given tenant id cannot be signed anymore",
                             content = @Content(
                                     mediaType = MediaType.APPLICATION_JSON_VALUE,
                                     schema = @Schema(implementation = ApiErrorDto.class)
@@ -164,7 +163,7 @@ public class WellKnownController {
             @PathVariable UUID tenantId,
             @RequestHeader(HttpHeaders.ACCEPT) String acceptHeader) {
 
-        if (expectsSignedResponse(acceptHeader)) {
+        if (MediaTypeUtil.acceptsJWTResponse(acceptHeader)) {
             return metadataService.getSignedIssuerMetadataWithTS(tenantId);
         }
 
@@ -193,7 +192,8 @@ public class WellKnownController {
             "/{tenantId}/.well-known/oauth-authorization-server",
             "/{tenantId}/.well-known/oauth-authorization-server/oid4vci",
             "/.well-known/oauth-authorization-server/{tenantId}",
-            "/.well-known/oauth-authorization-server/{tenantId}/oid4vci"})
+            "/.well-known/oauth-authorization-server/{tenantId}/oid4vci"},
+            produces = {"application/jwt", "application/json"})
     @Operation(
             summary = "Retrieve tenant-specific OAuth 2.0 Authorization Server Metadata",
             description = "Returns the Authorization Server configuration metadata for the given tenant in accordance with RFC 8414. " +
@@ -205,6 +205,14 @@ public class WellKnownController {
                     @ApiResponse(
                             responseCode = "404",
                             description = "No credential offer exists for the given tenant id",
+                            content = @Content(
+                                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                                    schema = @Schema(implementation = ApiErrorDto.class)
+                            )
+                    ),
+                    @ApiResponse(
+                            responseCode = "410",
+                            description = "Credential metadata for given tenant id cannot be signed anymore",
                             content = @Content(
                                     mediaType = MediaType.APPLICATION_JSON_VALUE,
                                     schema = @Schema(implementation = ApiErrorDto.class)
@@ -223,7 +231,7 @@ public class WellKnownController {
             @PathVariable UUID tenantId,
             @RequestHeader(HttpHeaders.ACCEPT) String acceptHeader) {
 
-        if (expectsSignedResponse(acceptHeader)) {
+        if (MediaTypeUtil.acceptsJWTResponse(acceptHeader)) {
             return metadataService.getSignedOAuthAuthorizationServerMetadata(tenantId);
         }
 

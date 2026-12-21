@@ -113,7 +113,9 @@ public class CreateCredentialOfferRequestDto {
             example = """
                     {
                         "use_tx_code": "true",
-                        "description": "Code sent by SMS to +41 000 000 00 00"
+                        "description": "Code sent by SMS to +41 000 000 00 00",
+                        "length": 6,
+                        "input_mode": "numeric"
                     }
                     """
     )

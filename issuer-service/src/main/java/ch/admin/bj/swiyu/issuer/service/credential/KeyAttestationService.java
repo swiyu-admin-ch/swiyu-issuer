@@ -10,11 +10,13 @@ import ch.admin.bj.swiyu.issuer.domain.openid.metadata.KeyAttestationRequirement
 import ch.admin.bj.swiyu.issuer.domain.openid.metadata.SupportedProofType;
 import ch.admin.bj.swiyu.jwtvalidator.DidJwtValidator;
 
+import ch.admin.bj.swiyu.jwtvalidator.JwtValidatorException;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.jwk.JWK;
 
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.text.ParseException;
@@ -22,6 +24,7 @@ import java.util.Map;
 
 import static ch.admin.bj.swiyu.issuer.common.exception.CredentialRequestError.INVALID_PROOF;
 
+@Slf4j
 @Service
 @AllArgsConstructor
 public class KeyAttestationService {
@@ -87,6 +90,7 @@ public class KeyAttestationService {
      */
     public AttestationJwt validateKeyAttestation(KeyAttestationRequirement attestationRequirement, String attestationJwt) {
         try {
+            jwtValidator.getAndValidateResolutionUrl(attestationJwt);
             AttestationJwt attestation = AttestationJwt.parseJwt(attestationJwt, applicationProperties.isSwissProfileVersioningEnforcement());
             var trustedAttestationServices = applicationProperties.getTrustedAttestationProviders();
             attestation.throwIfNotTrustedAttestationProvider(trustedAttestationServices);
@@ -96,12 +100,21 @@ public class KeyAttestationService {
             }
 
             return attestation;
+        } catch (JwtValidatorException e) {
+            throw new Oid4vcException(e, INVALID_PROOF, e.getMessage());
         } catch (ParseException e) {
             throw new Oid4vcException(e, INVALID_PROOF, "Key attestation is malformed!");
         } catch (IllegalArgumentException e) {
             throw new Oid4vcException(e, INVALID_PROOF, String.format("Attestation has been rejected! %s", e.getMessage()));
         } catch (JOSEException e) {
             throw new Oid4vcException(e, INVALID_PROOF, "Key attestation key is not supported or not matching the signature!");
+        } catch (Oid4vcException e) {
+            // Rethrow Oid4vcException to avoid wrapping it in another exception and losing the status code
+            throw e;
+        } catch (RuntimeException e) {
+            // e.g. I/O errors or invalid responses while resolving the attestation key (DID) from an external server.
+            log.warn("Key attestation could not be validated due to an unexpected error", e);
+            throw new Oid4vcException(e, INVALID_PROOF, "Key attestation could not be validated!");
         }
     }
 
@@ -119,7 +132,7 @@ public class KeyAttestationService {
         if (bindingJson == null) {
             throw new Oid4vcException(INVALID_PROOF, "Proof has no binding key – cannot verify against attested_keys");
         }
-        
+
         JWK proofKey = parseProofKey(bindingJson);
         verifyKeyPresentInAttestation(proofKey, attestation);
     }
