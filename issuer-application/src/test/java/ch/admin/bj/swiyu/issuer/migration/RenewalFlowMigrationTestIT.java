@@ -111,8 +111,7 @@ class RenewalFlowMigrationTestIT {
     private static @Nullable Object prepareDpop(CredentialOfferData data) throws SQLException {
         Object dpopJsonb = null;
         if (data.getDpopKey() != null) {
-            var dpop = prepareCredentialSupportedId(data.getDpopKey());
-            dpopJsonb = dpop;
+            dpopJsonb = prepareCredentialSupportedId(data.getDpopKey());
         }
         return dpopJsonb;
     }
@@ -180,16 +179,15 @@ class RenewalFlowMigrationTestIT {
         postFlyway_1_5.migrate();
 
 
-        final Flyway postFlyway_1_8 = Flyway.configure()
+        final Flyway postFlywayLatest = Flyway.configure()
                 .dataSource(dataSource)
                 .schemas(SCHEMA)
                 .defaultSchema(SCHEMA)
                 .locations(MIGRATION_LOCATIONS.toArray(String[]::new))
-                .target("1.8.0")
                 .cleanDisabled(false)
                 .load();
 
-        postFlyway_1_8.migrate();
+        postFlywayLatest.migrate();
 
     }
 

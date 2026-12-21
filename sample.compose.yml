@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:15-alpine
+    image: postgres:19-alpine
     environment:
       POSTGRES_USER: "issuer_mgmt_user"
       POSTGRES_PASSWORD: "secret"
@@ -13,10 +13,10 @@ services:
       timeout: 5s
       retries: 5
     volumes:
-      - db_data:/var/lib/postgresql/data
+      - db_data:/var/lib/postgresql
 
   swiyu-issuer-service:
-    image: ghcr.io/swiyu-admin-ch/swiyu-issuer:5.2.0
+    image: ghcr.io/swiyu-admin-ch/swiyu-issuer:5.2.2
     environment:
       EXTERNAL_URL: ${EXTERNAL_URL}
       SPRING_APPLICATION_NAME: ${SPRING_APPLICATION_NAME}
@@ -34,6 +34,12 @@ services:
       # Environment specific values. Please consult the main manual
       SWIYU_STATUS_REGISTRY_TOKEN_URL: ${SWIYU_STATUS_REGISTRY_TOKEN_URL}
       SWIYU_STATUS_REGISTRY_API_URL: ${SWIYU_STATUS_REGISTRY_API_URL}
+      # Optional: Trust Registry sidechannel API for fetching Trust Statements
+      SWIYU_TRUST_REGISTRY_API_URL: ${SWIYU_TRUST_REGISTRY_API_URL}
+      # Accepted registry hosts. Replaces the whole list from application.yml (lists are not merged).
+      # Same production hosts plus the swiyu-int.admin.ch equivalents.
+      # Only use the `swiyu-int.admin.ch` values for the sandbox environment! For PROD the `swiyu-int.admin.ch` URLs must be removed
+      ACCEPTED_REGISTRY_HOSTS: "${ACCEPTED_REGISTRY_HOSTS:-trust-reg.trust-infra.swiyu.admin.ch,status-reg.trust-infra.swiyu.admin.ch,identifier-reg.trust-infra.swiyu.admin.ch,trust-reg.trust-infra.swiyu-int.admin.ch,status-reg.trust-infra.swiyu-int.admin.ch,identifier-reg.trust-infra.swiyu-int.admin.ch}"
 
       # Default settings for the application. Only change these if you know what you are doing
       LOGGING_LEVEL_CH_ADMIN_BJ_SWIYU: DEBUG
@@ -135,12 +141,12 @@ configs:
               "jwk"
             ],
             "credential_signing_alg_values_supported": [
-              "ES256"
+              "ES256", "Ed25519"
             ],
             "proof_types_supported": {
               "jwt": {
                 "proof_signing_alg_values_supported": [
-                  "ES256"
+                  "ES256", "Ed25519"
                 ]
               }
             },
@@ -186,7 +192,7 @@ configs:
                 "background_color": "#4A5F77"
               }
             ],
-            "vct": "betaid-sdjw-v2",
+            "vct": "vct-for-my-test-vc",
             "credential_metadata": {
               "claims": [
                 {
