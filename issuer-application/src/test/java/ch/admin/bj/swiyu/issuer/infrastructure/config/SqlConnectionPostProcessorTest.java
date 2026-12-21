@@ -12,12 +12,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-class IdleInTransactionTimeoutPostProcessorTest {
+class SqlConnectionPostProcessorTest {
 
     @SuppressWarnings("unchecked")
     private final ObjectProvider<DatabaseSessionProperties> propertiesProvider = mock(ObjectProvider.class);
-    private final IdleInTransactionTimeoutPostProcessor postProcessor =
-            new IdleInTransactionTimeoutPostProcessor(propertiesProvider);
+    private final SqlConnectionPostProcessor postProcessor =
+            new SqlConnectionPostProcessor(propertiesProvider);
     // The pool is created lazily on the first connection request, so no database is needed here
     private final HikariDataSource dataSource = new HikariDataSource();
 
