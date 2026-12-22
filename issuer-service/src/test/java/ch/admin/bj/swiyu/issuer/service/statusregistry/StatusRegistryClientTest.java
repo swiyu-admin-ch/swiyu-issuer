@@ -23,7 +23,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
-import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
@@ -44,6 +43,7 @@ class StatusRegistryClientTest {
     private static final String TEST_URI = "https://example.com/";
     private StatusB2BApi statusBusinessApi;
     private StatusB2BV2Api statusBusinessV2Api;
+    private WebClient statusListWebClient;
     private SwiyuProperties swiyuProperties;
     private UrlRewriteProperties rewriteProperties;
     private ApplicationProperties applicationProperties;
@@ -53,13 +53,13 @@ class StatusRegistryClientTest {
     private ListAppender<ILoggingEvent> logAppender;
     private Logger clientLogger;
 
-    private String logs() {
-        return logAppender.list.stream().map(ILoggingEvent::getFormattedMessage).reduce("", (a, b) -> a + "\n" + b);
-    }
-
     private static WebClientResponseException registryError(HttpStatus status, String body) {
         return WebClientResponseException.create(status.value(), status.getReasonPhrase(), HttpHeaders.EMPTY,
                 body == null ? null : body.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+    }
+
+    private String logs() {
+        return logAppender.list.stream().map(ILoggingEvent::getFormattedMessage).reduce("", (a, b) -> a + "\n" + b);
     }
 
     private StatusList statusList() {
@@ -84,6 +84,7 @@ class StatusRegistryClientTest {
 
         statusBusinessApi = Mockito.mock(StatusB2BApi.class);
         statusBusinessV2Api = Mockito.mock(StatusB2BV2Api.class);
+        statusListWebClient = Mockito.mock(WebClient.class);
         apiClient = Mockito.mock(ApiClient.class);
         when(statusBusinessApi.getApiClient()).thenReturn(apiClient);
 
@@ -95,8 +96,8 @@ class StatusRegistryClientTest {
         tokenDomainService = Mockito.mock(StatusRegistryTokenService.class);
         when(tokenDomainService.getAccessToken()).thenReturn("access-token");
 
-        client = new StatusRegistryClient(statusBusinessApi, statusBusinessV2Api, swiyuProperties, rewriteProperties,
-                applicationProperties, new StatusRegistryUploadLimiter(1, Duration.ofSeconds(1)));
+        client = new StatusRegistryClient(statusBusinessApi, statusBusinessV2Api, statusListWebClient, swiyuProperties,
+                rewriteProperties, applicationProperties, new StatusRegistryUploadLimiter(1, Duration.ofSeconds(1)));
     }
 
     @Test
@@ -295,8 +296,8 @@ class StatusRegistryClientTest {
     void updateStatusListEntry_noFreeUploadSlot_throwsUpdateStatusListExceptionWithoutUploading() {
         var uploadLimiter = Mockito.mock(StatusRegistryUploadLimiter.class);
         doThrow(new UpdateStatusListException("no free upload slot")).when(uploadLimiter).runWithSlot(any());
-        var limitedClient = new StatusRegistryClient(statusBusinessApi, statusBusinessV2Api, swiyuProperties,
-                rewriteProperties, applicationProperties, uploadLimiter);
+        var limitedClient = new StatusRegistryClient(statusBusinessApi, statusBusinessV2Api, statusListWebClient,
+                swiyuProperties, rewriteProperties, applicationProperties, uploadLimiter);
         var list = statusList();
 
         assertThrows(UpdateStatusListException.class, () -> limitedClient.updateStatusListEntry(list, "jwt"));
@@ -305,20 +306,27 @@ class StatusRegistryClientTest {
 
     @Test
     void resolveStatusList_notFoundWithBody_logsStatusAndBody() {
-        var webClient = WebClient.builder().exchangeFunction(req ->
-                Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).body("list gone").build())).build();
-        when(apiClient.getWebClient()).thenReturn(webClient);
+        stubStatusListWebClient(Mono.error(registryError(HttpStatus.NOT_FOUND, "list gone")));
         when(applicationProperties.getAcceptedRegistryHosts()).thenReturn(List.of("example.com"));
 
         assertThrows(StatusListFetchFailedException.class, () -> client.resolveStatusList(TEST_URI + "list"));
         assertThat(logs()).contains("status=404").contains("list gone");
     }
 
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private void stubStatusListWebClient(Mono<String> response) {
+        WebClient.RequestHeadersUriSpec uriSpec = Mockito.mock(WebClient.RequestHeadersUriSpec.class);
+        WebClient.RequestHeadersSpec headersSpec = Mockito.mock(WebClient.RequestHeadersSpec.class);
+        WebClient.ResponseSpec responseSpec = Mockito.mock(WebClient.ResponseSpec.class);
+        when(statusListWebClient.get()).thenReturn(uriSpec);
+        when(uriSpec.uri(anyString())).thenReturn(headersSpec);
+        when(headersSpec.retrieve()).thenReturn(responseSpec);
+        when(responseSpec.bodyToMono(String.class)).thenReturn(response);
+    }
+
     @Test
     void resolveStatusList_serverErrorEmptyBody_logsEmptyHint() {
-        var webClient = WebClient.builder().exchangeFunction(req ->
-                Mono.just(ClientResponse.create(HttpStatus.INTERNAL_SERVER_ERROR).build())).build();
-        when(apiClient.getWebClient()).thenReturn(webClient);
+        stubStatusListWebClient(Mono.error(registryError(HttpStatus.INTERNAL_SERVER_ERROR, "")));
         when(applicationProperties.getAcceptedRegistryHosts()).thenReturn(List.of("example.com"));
 
         assertThrows(StatusListFetchFailedException.class, () -> client.resolveStatusList(TEST_URI + "list"));
@@ -327,9 +335,7 @@ class StatusRegistryClientTest {
 
     @Test
     void resolveStatusList_noContent_throwsStatusListFetchFailedException() {
-        var webClient = WebClient.builder().exchangeFunction(req ->
-                Mono.just(ClientResponse.create(HttpStatus.NO_CONTENT).build())).build();
-        when(apiClient.getWebClient()).thenReturn(webClient);
+        stubStatusListWebClient(Mono.empty());
         when(applicationProperties.getAcceptedRegistryHosts()).thenReturn(List.of("example.com"));
 
         var ex = assertThrows(StatusListFetchFailedException.class, () -> client.resolveStatusList(TEST_URI + "list"));

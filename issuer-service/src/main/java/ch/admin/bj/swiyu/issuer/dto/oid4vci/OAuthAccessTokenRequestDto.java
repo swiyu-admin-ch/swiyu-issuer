@@ -31,7 +31,5 @@ public record OAuthAccessTokenRequestDto(
         @JsonProperty("tx_code")
         @Schema(description = "String value containing a Transaction Code value itself. This value MUST be present if a tx_code object was present in the Credential Offer (including if the object was empty). This parameter MUST only be used if the grant_type is urn:ietf:params:oauth:grant-type:pre-authorized_code.")
         String tx_code
-
-
 ) {
 }
