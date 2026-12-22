@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (default `10000`). New settings `STATUS_LIST_PUBLICATION_LOCK_WAIT_MS` (default `10000`) and
   `STATUS_LIST_PUBLICATION_LOCK_LEASE_MS` (default `60000`) control the per status list publication lock. See the
   README section "Publication of status changes" (#1589).
+- Add the optional `tx_code_config.input_mode` property to configure the transaction code input character set
+  `numeric` (default) or `text`. The value is stored and forwarded as `tx_code.input_mode` to the wallet. `(#1640)`
 
 ### Changed
 
@@ -29,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Status lists changed by issuing a renewed credential for a suspended credential are published by the retry job instead
   of within the credential request (#1589).
 - Database migration `V1_10_0` adds the table `status_list_publication` (additive, EMC expand) (#1589).
+- Update the PostgreSQL image in `sample.compose.yml` to `postgres:19-alpine` (latest stable) (#1653)
 
 ### Fixed
 
@@ -37,7 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The same applies when an instance stops during an upload (#1589).
 - Uploads after a status change no longer hold the database lock of the status list, so a slow or stuck upload no
   longer blocks new credential offers or other status changes on the same list (#1589).
-
+- Status Registry Token is no longer required to read the public status read endpoint, allowing an issuer configuration
+  with Trust Statements but without Status Lists `(#1674)`
 
 ## [5.2.2] - 2026-12-15
 
@@ -98,9 +102,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 # [5.1.1] - 2026-11-25
 
 ## Security
+
 - Updated Java 25 base image (`eclipse-temurin`) to **`jdk-25.0.5.1+2`** (`25.0.5.1`).
-  - Fixes **CVE-2026-114938** (Java4Shell / AVX-512 Base64 intrinsic memory corruption vulnerability) .
-  - Supersedes the temporary JVM workaround (`-XX:-UseBASE64Intrinsics`), which can now be removed from deployment configurations.
+- Fixes **CVE-2026-114938** (Java4Shell / AVX-512 Base64 intrinsic memory corruption vulnerability) .
+    - Supersedes the temporary JVM workaround (`-XX:-UseBASE64Intrinsics`), which can now be removed from deployment
+      configurations.
 
 ## [5.1.0] - 2026-11-10
 

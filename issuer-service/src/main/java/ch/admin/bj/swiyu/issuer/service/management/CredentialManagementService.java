@@ -12,6 +12,7 @@ import ch.admin.bj.swiyu.issuer.dto.CredentialManagementDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialoffer.CreateCredentialOfferRequestDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialoffer.CredentialInfoResponseDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialoffer.CredentialWithDeeplinkResponseDto;
+import ch.admin.bj.swiyu.issuer.dto.credentialoffer.TransactionCodeConfigDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialoffer.UpdateCredentialOfferRequestDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialofferstatus.StatusResponseDto;
 import ch.admin.bj.swiyu.issuer.dto.credentialofferstatus.UpdateCredentialStatusRequestTypeDto;
@@ -692,9 +693,12 @@ public class CredentialManagementService {
                 .credentialManagement(credentialManagement);
         Optional.ofNullable(requestDto.getTransactionCodeConfig()).ifPresent(txConf -> {
             if (txConf.isUseTransactionCode()) {
-                builder.txCode(createPin(txConf.getLength()));
+                var inputMode = Optional.ofNullable(txConf.getInputMode())
+                        .orElse(TransactionCodeConfigDto.INPUT_MODE_NUMERIC);
+                builder.txCode(createPin(txConf.getLength(), inputMode));
                 builder.txCodeRetries(0);
                 builder.txCodeDescription(txConf.getDescription());
+                builder.txCodeInputMode(inputMode);
             }
         });
         CredentialOffer entity = persistenceService.saveCredentialOffer(builder.build());
@@ -714,13 +718,24 @@ public class CredentialManagementService {
         return newCredentialManagement;
     }
 
+    private static final String ALPHANUMERIC_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+
     /**
-     * Creates a random pin with as many digits
+     * Creates a random pin/tx code with the specified length.
      *
-     * @param length the number of digits for the generated pin to have.
-     * @return a numeric pin of the specified length
+     * @param length    the number of characters for the generated pin to have.
+     * @param inputMode the input mode; {@link TransactionCodeConfigDto#INPUT_MODE_TEXT} yields alphanumeric
+     *                  text, otherwise a numeric pin is generated.
+     * @return a pin of the specified length matching the input mode
      */
-    private String createPin(int length) {
+    private String createPin(int length, String inputMode) {
+        if (TransactionCodeConfigDto.INPUT_MODE_TEXT.equals(inputMode)) {
+            StringBuilder pin = new StringBuilder(length);
+            for (int i = 0; i < length; i++) {
+                pin.append(ALPHANUMERIC_CHARS.charAt(secureRandom.nextInt(ALPHANUMERIC_CHARS.length())));
+            }
+            return pin.toString();
+        }
         long upperBound = Math.powExact(10L, length);
         // Add padding in front
         String format = "%0" + Integer.toString(length) + "d";

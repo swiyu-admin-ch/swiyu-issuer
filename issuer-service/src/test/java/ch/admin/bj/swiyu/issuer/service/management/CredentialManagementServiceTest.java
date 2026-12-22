@@ -90,9 +90,26 @@ class CredentialManagementServiceTest {
     private static Stream<TransactionCodeConfigDto> generateTxCodeConf() {
         return Stream.of(
                 null,
-                new TransactionCodeConfigDto(false, SOME_DESCRIPTION, 6),
-                new TransactionCodeConfigDto(true, SOME_DESCRIPTION, 6),
-                new TransactionCodeConfigDto(true, null, 2)
+                TransactionCodeConfigDto.builder()
+                        .useTransactionCode(false)
+                        .description(SOME_DESCRIPTION)
+                        .length(6)
+                        .build(),
+                TransactionCodeConfigDto.builder()
+                        .useTransactionCode(true)
+                        .description(SOME_DESCRIPTION)
+                        .length(6)
+                        .build(),
+                TransactionCodeConfigDto.builder()
+                        .useTransactionCode(true)
+                        .length(2)
+                        .build(),
+                TransactionCodeConfigDto.builder()
+                        .useTransactionCode(true)
+                        .description(SOME_DESCRIPTION)
+                        .length(8)
+                        .inputMode(TransactionCodeConfigDto.INPUT_MODE_TEXT)
+                        .build()
         );
     }
 
@@ -468,6 +485,20 @@ class CredentialManagementServiceTest {
             assertThat(preAuthGrant).as("When Transaction Code usage was requested, tx_code object MUST be present").containsKey("tx_code");
             var txCodeRequest = mapper.convertValue(preAuthGrant.get("tx_code"), Map.class);
             assertThat(txCodeRequest).as("The length paramter should be provided to help the wallet render").containsEntry("length", txCodeConf.getLength());
+            assertThat(txCodeRequest).as("The input character set should be provided to help the wallet render")
+                    .containsEntry("input_mode", txCodeConf.getInputMode());
+            assertThat(response.getTxCode())
+                    .as("The generated transaction code must have the configured length")
+                    .hasSize(txCodeConf.getLength());
+            if (TransactionCodeConfigDto.INPUT_MODE_TEXT.equals(txCodeConf.getInputMode())) {
+                assertThat(response.getTxCode())
+                        .as("A text transaction code must be alphanumeric")
+                        .matches("[A-Za-z0-9]+");
+            } else {
+                assertThat(response.getTxCode())
+                        .as("A numeric transaction code must contain digits only")
+                        .matches("\\d+");
+            }
             if (StringUtils.isNotEmpty(txCodeConf.getDescription())) {
                 assertThat(txCodeRequest).as("When a description is provided it should be contained in the offer for the wallet to display").containsEntry("description", txCodeConf.getDescription());
             } else {

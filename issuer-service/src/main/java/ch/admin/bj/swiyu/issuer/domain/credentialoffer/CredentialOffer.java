@@ -148,6 +148,14 @@ public class CredentialOffer {
     private String txCodeDescription;
 
     /**
+     * Input character set the wallet should use when entering the tx_code.
+     * Possible values are {@code numeric} (only digits) and {@code text} (any characters).
+     * Set by the service layer when a transaction code is used.
+     */
+    @Column(name = "tx_code_input_mode")
+    private String txCodeInputMode;
+
+    /**
      * Timestamp after which the credential offer or the deferred credential offer will be regarded as expired.
      */
     private Long offerExpirationTimestamp;

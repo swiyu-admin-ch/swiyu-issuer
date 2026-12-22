@@ -56,7 +56,6 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.stream.IntStream;
 
@@ -247,6 +246,13 @@ class BlackboxIT {
         var preAuthCode = assertDoesNotThrow(() -> ((Map) ((Map) parsedOffer.get("grants")).get(
                 "urn:ietf:params:oauth:grant-type:pre-authorized_code")).get("pre-authorized_code")).toString();
         assertThat(preAuthCode).isNotBlank();
+        // The transaction code configuration is part of the offer so the wallet can render the input correctly
+        var txCodeObject = assertDoesNotThrow(() -> (Map<String, Object>) ((Map) ((Map) parsedOffer.get("grants")).get(
+                "urn:ietf:params:oauth:grant-type:pre-authorized_code")).get("tx_code"));
+        assertThat(txCodeObject)
+                .as("The default transaction code input mode must be forwarded to the wallet")
+                .containsEntry("input_mode", TransactionCodeConfigDto.INPUT_MODE_NUMERIC)
+                .containsEntry("length", 6);
         // We can also see what the issuer is offering us
         var offeredCredentialIds = assertDoesNotThrow(() -> ((List<String>) parsedOffer.get(
                 "credential_configuration_ids")));

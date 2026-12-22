@@ -774,6 +774,7 @@ erDiagram
         TEXT tx_code
         INTEGER tx_code_retries
         TEXT tx_code_description
+        TEXT tx_code_input_mode
     }
 
     CREDENTIAL_OFFER_STATUS {
