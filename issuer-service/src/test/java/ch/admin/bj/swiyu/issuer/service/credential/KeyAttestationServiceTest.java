@@ -103,7 +103,7 @@ class KeyAttestationServiceTest {
         when(proofJwt.getBinding()).thenReturn(proofKey.toPublicJWK().toJSONString());
 
         try (MockedStatic<AttestationJwt> staticMock = mockStatic(AttestationJwt.class)) {
-            staticMock.when(() -> AttestationJwt.parseJwt(jwt, false)).thenReturn(attestationJwt);
+            staticMock.when(() -> AttestationJwt.parseJwt(jwt, false, validator)).thenReturn(attestationJwt);
             when(applicationProperties.getTrustedAttestationProviders()).thenReturn(Collections.emptyList());
             when(attestationJwt.isValidAttestation(keyResolver, List.of(AttackPotentialResistance.ISO_18045_HIGH), validator)).thenReturn(true);
             when(attestationJwt.containsKey(any(ECKey.class))).thenReturn(true);
@@ -119,7 +119,7 @@ class KeyAttestationServiceTest {
         AttestationJwt attestationJwt = mock(AttestationJwt.class);
 
         try (MockedStatic<AttestationJwt> staticMock = mockStatic(AttestationJwt.class)) {
-            staticMock.when(() -> AttestationJwt.parseJwt(jwt, false)).thenReturn(attestationJwt);
+            staticMock.when(() -> AttestationJwt.parseJwt(jwt, false, validator)).thenReturn(attestationJwt);
             when(applicationProperties.getTrustedAttestationProviders()).thenReturn(Collections.emptyList());
             when(attestationJwt.isValidAttestation(keyResolver, List.of(AttackPotentialResistance.ISO_18045_HIGH), validator))
                     .thenThrow(new org.springframework.web.client.ResourceAccessException("I/O error on GET request for \"https://127.0.0.1/.well-known/did.jsonl\""));
@@ -141,7 +141,7 @@ class KeyAttestationServiceTest {
         when(proofJwt.getAttestationJwt()).thenReturn(jwt);
 
         try (MockedStatic<AttestationJwt> staticMock = mockStatic(AttestationJwt.class)) {
-            staticMock.when(() -> AttestationJwt.parseJwt(jwt, false)).thenReturn(attestationJwt);
+            staticMock.when(() -> AttestationJwt.parseJwt(jwt, false, validator)).thenReturn(attestationJwt);
             when(applicationProperties.getTrustedAttestationProviders()).thenReturn(List.of("trusted"));
             doThrow(new IllegalArgumentException("untrusted")).when(attestationJwt).throwIfNotTrustedAttestationProvider(anyList());
 
@@ -161,7 +161,7 @@ class KeyAttestationServiceTest {
         when(proofJwt.getAttestationJwt()).thenReturn(jwt);
 
         try (MockedStatic<AttestationJwt> staticMock = mockStatic(AttestationJwt.class)) {
-            staticMock.when(() -> AttestationJwt.parseJwt(jwt, false)).thenReturn(attestationJwt);
+            staticMock.when(() -> AttestationJwt.parseJwt(jwt, false, validator)).thenReturn(attestationJwt);
             when(applicationProperties.getTrustedAttestationProviders()).thenReturn(Collections.emptyList());
             when(attestationJwt.isValidAttestation(keyResolver, List.of(AttackPotentialResistance.ISO_18045_HIGH), validator)).thenReturn(false);
 
@@ -179,7 +179,7 @@ class KeyAttestationServiceTest {
         when(proofJwt.getAttestationJwt()).thenReturn(jwt);
 
         try (MockedStatic<AttestationJwt> staticMock = mockStatic(AttestationJwt.class)) {
-            staticMock.when(() -> AttestationJwt.parseJwt(jwt, false)).thenThrow(new ParseException("ParseException", 0));
+            staticMock.when(() -> AttestationJwt.parseJwt(jwt, false, validator)).thenThrow(new ParseException("ParseException", 0));
 
             when(applicationProperties.getTrustedAttestationProviders()).thenReturn(Collections.emptyList());
 
@@ -197,7 +197,7 @@ class KeyAttestationServiceTest {
         when(proofJwt.getAttestationJwt()).thenReturn(jwt);
         AttestationJwt attestationJwt = mock(AttestationJwt.class);
         try (MockedStatic<AttestationJwt> staticMock = mockStatic(AttestationJwt.class)) {
-            staticMock.when(() -> AttestationJwt.parseJwt(jwt, false)).thenReturn(attestationJwt);
+            staticMock.when(() -> AttestationJwt.parseJwt(jwt, false, validator)).thenReturn(attestationJwt);
             when(attestationJwt.isValidAttestation(any(), any(), any())).thenThrow(new JOSEException("JOSEException"));
             when(applicationProperties.getTrustedAttestationProviders()).thenReturn(Collections.emptyList());
 
@@ -225,7 +225,7 @@ class KeyAttestationServiceTest {
         when(proofJwt.getBinding()).thenReturn(keyB.toPublicJWK().toJSONString());
 
         try (MockedStatic<AttestationJwt> staticMock = mockStatic(AttestationJwt.class)) {
-            staticMock.when(() -> AttestationJwt.parseJwt(jwt, false)).thenReturn(attestationJwt);
+            staticMock.when(() -> AttestationJwt.parseJwt(jwt, false, validator)).thenReturn(attestationJwt);
             when(applicationProperties.getTrustedAttestationProviders()).thenReturn(Collections.emptyList());
             when(attestationJwt.isValidAttestation(keyResolver, List.of(AttackPotentialResistance.ISO_18045_HIGH), validator)).thenReturn(true);
             // containsKey returns false: Key B is NOT in the attestation for Key A
@@ -254,7 +254,7 @@ class KeyAttestationServiceTest {
         when(proofJwt.getBinding()).thenReturn(null);
 
         try (MockedStatic<AttestationJwt> staticMock = mockStatic(AttestationJwt.class)) {
-            staticMock.when(() -> AttestationJwt.parseJwt(jwt, false)).thenReturn(attestationJwt);
+            staticMock.when(() -> AttestationJwt.parseJwt(jwt, false, validator)).thenReturn(attestationJwt);
             when(applicationProperties.getTrustedAttestationProviders()).thenReturn(Collections.emptyList());
             when(attestationJwt.isValidAttestation(keyResolver, List.of(AttackPotentialResistance.ISO_18045_HIGH), validator)).thenReturn(true);
 
