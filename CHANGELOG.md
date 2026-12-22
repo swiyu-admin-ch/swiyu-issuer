@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Validate `tx_code_config`: `length` must be between 1 and 18 (for both `numeric` and `text` modes), and
+  `description` must not exceed 300 characters. `(#1640)`
 - Status Registry Token is no longer required to read the public status read endpoint, allowing an issuer configuration
   with Trust Statements but without Status Lists `(#1674)`
 

@@ -21,6 +21,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +46,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static ch.admin.bj.swiyu.issuer.common.date.DateTimeUtils.ISO8601_FORMAT;
 import static ch.admin.bj.swiyu.issuer.oid4vci.test.CredentialOfferTestData.*;
@@ -242,6 +245,73 @@ class CredentialOfferCreateIT {
                 RandomStringUtils.insecure().next(10));
         mvc.perform(post(BASE_URL).contentType(MediaType.APPLICATION_JSON).content(invalidJson))
                 .andExpect(status().isBadRequest());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidTxCodeConfigs")
+    void testCreateOffer_invalidTxCodeConfig_thenUnprocessableContent(
+            String description, String txCodeConfig, String expectedErrorMessage) throws Exception {
+        String payload = """
+                {
+                  "metadata_credential_supported_id": ["test"],
+                  "credential_subject_data": %s,
+                  "tx_code_config": %s
+                }
+                """.formatted(getMinimalCredentialSubjectDataStringForCredentialSupportedIdTest(), txCodeConfig);
+
+        mvc.perform(post(BASE_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail")
+                        .value("transactionCodeConfig.length: " + expectedErrorMessage));
+    }
+
+    private static Stream<Arguments> invalidTxCodeConfigs() {
+        return Stream.of(
+                Arguments.of("numeric null length",
+                        "{\"use_tx_code\": true, \"input_mode\": \"numeric\", \"length\": null}",
+                        "The length must be at least 1"),
+                Arguments.of("numeric zero length",
+                        "{\"use_tx_code\": true, \"input_mode\": \"numeric\", \"length\": 0}",
+                        "The length must be at least 1"),
+                Arguments.of("numeric negative length",
+                        "{\"use_tx_code\": true, \"input_mode\": \"numeric\", \"length\": -1}",
+                        "The length must be at least 1"),
+                Arguments.of("numeric length 19",
+                        "{\"use_tx_code\": true, \"input_mode\": \"numeric\", \"length\": 19}",
+                        "The length cannot exceed 18 for transaction codes"),
+                Arguments.of("numeric length above 19",
+                        "{\"use_tx_code\": true, \"input_mode\": \"numeric\", \"length\": 20}",
+                        "The length cannot exceed 18 for transaction codes"),
+                Arguments.of("text zero length",
+                        "{\"use_tx_code\": true, \"input_mode\": \"text\", \"length\": 0}",
+                        "The length must be at least 1"),
+                Arguments.of("text negative length",
+                        "{\"use_tx_code\": true, \"input_mode\": \"text\", \"length\": -1}",
+                        "The length must be at least 1"),
+                Arguments.of("text length 19",
+                        "{\"use_tx_code\": true, \"input_mode\": \"text\", \"length\": 19}",
+                        "The length cannot exceed 18 for transaction codes")
+        );
+    }
+
+    @Test
+    void testCreateOffer_txCodeDescriptionTooLong_thenUnprocessableContent() throws Exception {
+        String payload = """
+                {
+                  "metadata_credential_supported_id": ["test"],
+                  "credential_subject_data": %s,
+                  "tx_code_config": {"use_tx_code": true, "description": "%s"}
+                }
+                """.formatted(getMinimalCredentialSubjectDataStringForCredentialSupportedIdTest(), "a".repeat(301));
+
+        mvc.perform(post(BASE_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail",
+                        Matchers.containsString("The description must not exceed 300 characters")));
     }
 
     @Test
