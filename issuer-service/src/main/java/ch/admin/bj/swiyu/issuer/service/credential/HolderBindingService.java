@@ -34,6 +34,8 @@ import static ch.admin.bj.swiyu.issuer.common.exception.CredentialRequestError.I
 @AllArgsConstructor
 public class HolderBindingService {
 
+    private static final String NONCE_REUSED_MESSAGE = "Presented nonce was reused!";
+
     private final MetadataService metadataService;
     private final NonceService nonceService;
     private final KeyAttestationService keyAttestationService;
@@ -152,7 +154,9 @@ public class HolderBindingService {
         List<SelfContainedNonce> nonces = proofs.stream()
                 .map(ProofJwt::getNonce)
                 .toList();
-        nonceService.invalidateSelfContainedNonce(nonces);
+        if (!nonceService.invalidateSelfContainedNonce(nonces)) {
+            throw new Oid4vcException(INVALID_NONCE, NONCE_REUSED_MESSAGE);
+        }
     }
 
     private ProofJwt selectFirstProof(List<ProofJwt> proofs) throws Oid4vcException {
@@ -194,7 +198,7 @@ public class HolderBindingService {
             var nonce = requestProof.getNonce();
 
             if (nonceService.isUsedNonce(nonce)) {
-                throw new InvalidNonceException("Presented nonce was reused!");
+                throw new InvalidNonceException(NONCE_REUSED_MESSAGE);
             }
             return nonce;
         } catch (ExpiredNonceException | InvalidNonceException e) {
@@ -206,7 +210,10 @@ public class HolderBindingService {
         try {
             var nonce = ensureNonceNotReused(requestProof);
 
-            nonceService.registerNonce(nonce);
+            // A concurrent request may have used the same nonce since the check above.
+            if (!nonceService.registerNonce(nonce)) {
+                throw new InvalidNonceException(NONCE_REUSED_MESSAGE);
+            }
         } catch (InvalidNonceException e) {
             throw new Oid4vcException(INVALID_NONCE, e.getMessage());
         }

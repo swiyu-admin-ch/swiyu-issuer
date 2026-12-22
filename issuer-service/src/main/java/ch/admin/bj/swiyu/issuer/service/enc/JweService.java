@@ -70,7 +70,7 @@ public class JweService {
         try {
             JWEObject encryptedJWT = JWEObject.parse(encryptedMessage);
             JWEHeader header = encryptedJWT.getHeader();
-            validateJWEHeaders(header, issuerMetadata.getRequestEncryption());
+            validateJWEHeaders(header, resolveRequestEncryption());
             JWK key = resolveDecryptionKey(header);
             return JweUtil.decrypt(encryptedMessage, key, resolveDecryptionLimits());
         } catch (ParseException e) {
@@ -80,6 +80,25 @@ public class JweService {
             throw new Oid4vcException(e, INVALID_ENCRYPTION_PARAMETERS, "JWE Object could not be decrypted",
                     Map.of("payloadLength", encryptedMessage != null ? encryptedMessage.length() : 0));
         }
+    }
+
+    /**
+     * Returns the request encryption options published in the issuer metadata.
+     * <p>
+     * The options are set on the metadata bean when the metadata is built for the first time. A freshly started
+     * instance can receive an encrypted request before anything has asked it for its metadata, for example from a
+     * wallet that fetched the metadata from another instance or before a restart. In that case the options are
+     * built here, so the request is not rejected as unsupported.
+     *
+     * @return the request encryption options of the issuer metadata
+     */
+    private IssuerCredentialRequestEncryption resolveRequestEncryption() {
+        var requestEncryption = issuerMetadata.getRequestEncryption();
+        if (requestEncryption == null) {
+            log.debug("Request encryption options not initialized yet, building issuer metadata encryption options");
+            requestEncryption = issuerMetadataWithEncryptionOptions().getRequestEncryption();
+        }
+        return requestEncryption;
     }
 
     /**

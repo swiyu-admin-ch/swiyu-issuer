@@ -96,6 +96,8 @@ class DemonstratingProofOfPossessionServiceTest {
         when(applicationProperties.getExternalUrl()).thenReturn("https://www.example.com");
         nonceSecret = IssuerSecret.builder().id(UUID.randomUUID()).build();
         when(nonceSecretRepository.findAll()).thenReturn(List.of(nonceSecret));
+        // Like the nonce cache table, accept the first registration of a nonce
+        when(cachedNonceRepository.insertIfAbsent(Mockito.any(), Mockito.any())).thenReturn(1);
     }
 
     @Test

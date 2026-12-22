@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Add database indexes for the lookups of credential offers by pre-authorized code and management id, and of
+  credential management entries by access token, refresh token and metadata tenant id. Without them, request latency
+  grows with the table size. The migration blocks writes on these tables while it runs, so time it on a copy of large
+  production databases first (#1589).
+- Concurrent credential or DPoP requests that use the same nonce no longer fail with HTTP 500. Exactly one request
+  is accepted, and the others get an `invalid_nonce` error (#1589).
+- Accept encrypted credential requests on an instance that has not yet served its issuer metadata, e.g. right after
+  a restart. Such requests were rejected with `invalid_encryption_parameters` (#1589).
 - Status Registry Token is no longer required to read the public status read endpoint, allowing an issuer configuration
   with Trust Statements but without Status Lists `(#1674)`
 

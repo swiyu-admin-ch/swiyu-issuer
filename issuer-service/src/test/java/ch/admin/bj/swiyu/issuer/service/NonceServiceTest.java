@@ -17,7 +17,6 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.*;
 
 class NonceServiceTest {
@@ -61,17 +60,47 @@ class NonceServiceTest {
     }
 
     @Test
-    void testRegisterNonce() {
+    void registerNonce_unusedNonce_returnsTrue() {
         var nonce = new SelfContainedNonce(nonceSecret);
-        nonceService.registerNonce(nonce);
-        verify(cachedNonceRepository).save(any());
+        when(cachedNonceRepository.insertIfAbsent(nonce.getNonceId(), nonce.getNonceInstant())).thenReturn(1);
+
+        assertTrue(nonceService.registerNonce(nonce));
+        verify(cachedNonceRepository).insertIfAbsent(nonce.getNonceId(), nonce.getNonceInstant());
     }
 
     @Test
-    void testInvalidateSelfContainedNonce() {
-        var nonceStr = new SelfContainedNonce(nonceSecret);
-        nonceService.invalidateSelfContainedNonce(List.of(nonceStr));
-        verify(cachedNonceRepository).saveAll(anyList());
+    void registerNonce_nonceAlreadyUsed_returnsFalse() {
+        var nonce = new SelfContainedNonce(nonceSecret);
+        when(cachedNonceRepository.insertIfAbsent(nonce.getNonceId(), nonce.getNonceInstant())).thenReturn(0);
+
+        assertFalse(nonceService.registerNonce(nonce));
+    }
+
+    @Test
+    void invalidateSelfContainedNonce_unusedNonces_registersEachDistinctNonceOnce() {
+        var sharedNonce = new SelfContainedNonce(nonceSecret);
+        var otherNonce = new SelfContainedNonce(nonceSecret);
+        when(cachedNonceRepository.insertIfAbsent(any(UUID.class), any(Instant.class))).thenReturn(1);
+
+        assertTrue(nonceService.invalidateSelfContainedNonce(List.of(sharedNonce, sharedNonce, otherNonce)));
+        verify(cachedNonceRepository).insertIfAbsent(sharedNonce.getNonceId(), sharedNonce.getNonceInstant());
+        verify(cachedNonceRepository).insertIfAbsent(otherNonce.getNonceId(), otherNonce.getNonceInstant());
+        verifyNoMoreInteractions(cachedNonceRepository);
+    }
+
+    @Test
+    void invalidateSelfContainedNonce_oneNonceAlreadyUsed_returnsFalse() {
+        var usedNonce = new SelfContainedNonce(nonceSecret);
+        var otherNonce = new SelfContainedNonce(nonceSecret);
+        when(cachedNonceRepository.insertIfAbsent(usedNonce.getNonceId(), usedNonce.getNonceInstant())).thenReturn(0);
+
+        assertFalse(nonceService.invalidateSelfContainedNonce(List.of(usedNonce, otherNonce)));
+    }
+
+    @Test
+    void invalidateSelfContainedNonce_noNonces_returnsTrue() {
+        assertTrue(nonceService.invalidateSelfContainedNonce(List.of()));
+        verifyNoInteractions(cachedNonceRepository);
     }
 
     @Test
@@ -87,13 +116,13 @@ class NonceServiceTest {
 
         var nonce = new SelfContainedNonce(nonceSecret);
 
-        when(cachedNonceRepository.findById(nonce.getNonceId()))
-                .thenReturn(Optional.empty());
+        when(cachedNonceRepository.insertIfAbsent(nonce.getNonceId(), nonce.getNonceInstant()))
+                .thenReturn(1);
 
         boolean result = nonceService.isValidSelfContainedNonce(nonce.getNonce());
 
         assertTrue(result);
-        verify(cachedNonceRepository).save(any(CachedNonce.class));
+        verify(cachedNonceRepository).insertIfAbsent(nonce.getNonceId(), nonce.getNonceInstant());
     }
 
     @Test
@@ -102,13 +131,12 @@ class NonceServiceTest {
 
         var nonce = new SelfContainedNonce(nonceSecret);
 
-        when(cachedNonceRepository.findById(nonce.getNonceId()))
-                .thenReturn(Optional.of(new CachedNonce(nonce.getNonceId(), nonce.getNonceInstant())));
+        when(cachedNonceRepository.insertIfAbsent(nonce.getNonceId(), nonce.getNonceInstant()))
+                .thenReturn(0);
 
         boolean result = nonceService.isValidSelfContainedNonce(nonce.getNonce());
 
         assertFalse(result);
-        verify(cachedNonceRepository, never()).save(any());
     }
 
     @Test
@@ -120,6 +148,6 @@ class NonceServiceTest {
         boolean result = nonceService.isValidSelfContainedNonce(invalidNonce);
 
         assertFalse(result);
-        verify(cachedNonceRepository, never()).save(any());
+        verifyNoInteractions(cachedNonceRepository);
     }
 }
