@@ -8,7 +8,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.0</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
 
@@ -35,10 +35,10 @@
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
         <javacrumbs.shedlock.version>6.11.0</javacrumbs.shedlock.version>
         <archunit-junit5.version>1.5.1</archunit-junit5.version>
-        <nimbus-jose-jwt.version>10.11</nimbus-jose-jwt.version>
+        <nimbus-jose-jwt.version>10.11.1</nimbus-jose-jwt.version>
         <bouncycastle.version>1.87</bouncycastle.version>
         <logstash-logback-encoder.version>9.0</logstash-logback-encoder.version>
-        <springdoc-openapi-starter-webmvc-ui.version>3.2.1</springdoc-openapi-starter-webmvc-ui.version>
+        <springdoc-openapi-starter-webmvc-ui.version>3.3.0</springdoc-openapi-starter-webmvc-ui.version>
         <openapi-generator-maven-plugin.version>7.28.0</openapi-generator-maven-plugin.version>
         <editorconfig-maven-plugin.version>0.2.0</editorconfig-maven-plugin.version>
         <primus-jce.version>2.4.4</primus-jce.version>
@@ -55,18 +55,15 @@
         <maven.compiler.target>25</maven.compiler.target>
         <generic-java-lib.version>3.5.2</generic-java-lib.version>
         <pact.version>4.7.7</pact.version>
-        <!-- Fixes various SNYK-JAVA-IONETTY errors -->
-        <netty.version>4.2.22.Final</netty.version>
-        <!-- Fixes various SNYK-JAVA-ORGAPACHETOMCATEMBED -->
-        <tomcat.version>11.0.27</tomcat.version>
         <!-- Fixes CVE-2026-13006 -->
         <logback-core.version>1.6.8</logback-core.version>
 
-        <!-- Fixes CVE-2026-89425 -->
-        <jackson.version>2.23.0</jackson.version>
+        <!-- Fixes CVE-2026-89425 and SNYK-JAVA-COMFASTERXMLJACKSONCORE-24426171 -->
+        <jackson.version>2.23.1</jackson.version>
         <jackson-annotations.version>2.23</jackson-annotations.version>
-        <jackson-core.version>2.23.0</jackson-core.version>
-        <jackson3.version>3.3.0</jackson3.version>
+        <jackson-core.version>2.23.1</jackson-core.version>
+        <!-- Fixes SNYK-JAVA-TOOLSJACKSONCORE-24426172 -->
+        <jackson3.version>3.3.1</jackson3.version>
         <!-- Fixes SNYK-JAVA-ORGPOSTGRESQL-22911540, -22922528, -22928030, -22946104, -22953403, -22957226, -22957227 -->
         <postgres.version>42.7.15</postgres.version>
     </properties>
@@ -100,7 +97,7 @@
             <dependency>
                 <groupId>tools.jackson.core</groupId>
                 <artifactId>jackson-core</artifactId>
-                <version>3.3.0</version>
+                <version>${jackson3.version}</version>
             </dependency>
 
             <!-- Fixes SNYK-JAVA-ORGSPRINGFRAMEWORKCLOUD-19268251 (Missing Authorization, High Severity) in spring-cloud-context@5.0.2

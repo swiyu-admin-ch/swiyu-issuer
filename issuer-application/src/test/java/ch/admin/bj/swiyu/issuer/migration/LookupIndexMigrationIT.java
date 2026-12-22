@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 /**
- * Verifies migration 1.9.0, which adds indexes for the columns used to look up credential offers and
+ * Verifies migration 1.9.1, which adds indexes for the columns used to look up credential offers and
  * credential management entries (pre-authorized code, management id, access token, refresh token and
  * metadata tenant id).
  * <p>
