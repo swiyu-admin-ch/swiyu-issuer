@@ -34,6 +34,16 @@ class ApplicationPropertiesTest {
     }
 
     @Test
+    void isRenewalFlowEnabled_returnsFalse_whenEndpointBlank() {
+        ApplicationProperties props = new ApplicationProperties();
+        props.setDpopEnforce(true);
+        // default from application.yml when BUSINESS_ISSUER_RENEWAL_API_ENDPOINT is not set
+        props.setBusinessIssuerRenewalApiEndpoint("");
+
+        assertThat(props.isRenewalFlowEnabled()).isFalse();
+    }
+
+    @Test
     void getExternalUrl_returnsUrlUnchanged_whenNoTrailingSlash() {
         ApplicationProperties props = new ApplicationProperties();
         props.setExternalUrl("https://example.org");
