@@ -2568,13 +2568,17 @@ components:
           description: Flag indicating if tx_code should be used. By default false.
         description:
           type: string
+          maxLength: 300
           description: String containing guidance for the Holder of the Wallet on
-            how to obtain the Transaction Code.
+            how to obtain the Transaction Code. Must not exceed 300 characters.
         length:
           type: integer
           format: int32
           default: 6
-          description: Integer specifying the length of the Transaction Code.
+          minimum: 1
+          maximum: 18
+          description: Integer specifying the length of the Transaction Code. Must
+            be at least 1 and at most 18 characters.
         input_mode:
           type: string
           default: numeric

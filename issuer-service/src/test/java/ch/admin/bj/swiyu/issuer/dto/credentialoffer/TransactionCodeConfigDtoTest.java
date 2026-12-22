@@ -7,6 +7,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.cfg.ConstructorDetector;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -28,9 +29,9 @@ class TransactionCodeConfigDtoTest {
 
     private static Stream<Arguments> mappers() {
         return Stream.of(
-                Arguments.of("default detector", JsonMapper.builder().build()),
+                Arguments.of("default detector", jsonMapper().build()),
                 Arguments.of("properties-based detector",
-                        JsonMapper.builder().constructorDetector(ConstructorDetector.USE_PROPERTIES_BASED).build())
+                        jsonMapper().constructorDetector(ConstructorDetector.USE_PROPERTIES_BASED).build())
         );
     }
 
@@ -112,6 +113,114 @@ class TransactionCodeConfigDtoTest {
         }
     }
 
+    @ParameterizedTest
+    @MethodSource("invalidLengths")
+    void validation_shouldRejectOutOfRangeLength(String inputMode, int length) {
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            var config = TransactionCodeConfigDto.builder()
+                    .useTransactionCode(true)
+                    .inputMode(inputMode)
+                    .length(length)
+                    .build();
+
+            assertThat(factory.getValidator().validate(config))
+                    .as("length %d for input_mode '%s' must be rejected with a single violation", length, inputMode)
+                    .hasSize(1)
+                    .allSatisfy(violation -> assertThat(violation.getPropertyPath().toString())
+                            .isEqualTo("length"));
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("validLengths")
+    void validation_shouldAcceptValidLength(String inputMode, int length) {
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            var config = TransactionCodeConfigDto.builder()
+                    .useTransactionCode(true)
+                    .inputMode(inputMode)
+                    .length(length)
+                    .build();
+
+            assertThat(factory.getValidator().validate(config))
+                    .as("length %d for input_mode '%s' must be accepted", length, inputMode)
+                    .isEmpty();
+        }
+    }
+
+    private static Stream<Arguments> validLengths() {
+        return Stream.of(
+                Arguments.of(INPUT_MODE_NUMERIC, 1),
+                Arguments.of(INPUT_MODE_NUMERIC, 6),
+                Arguments.of(INPUT_MODE_NUMERIC, 18),
+                Arguments.of(INPUT_MODE_TEXT, 1),
+                Arguments.of(INPUT_MODE_TEXT, 18)
+        );
+    }
+
+    @Test
+    void validation_shouldRejectNumericLengthAboveLimit_whenInputModeIsMissing() {
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            var config = TransactionCodeConfigDto.builder()
+                    .useTransactionCode(true)
+                    .inputMode(null)
+                    .length(19)
+                    .build();
+
+            assertThat(factory.getValidator().validate(config))
+                    .as("missing input_mode falls back to numeric and must respect its length limit")
+                    .hasSize(1)
+                    .allSatisfy(violation -> assertThat(violation.getPropertyPath().toString())
+                            .isEqualTo("length"));
+        }
+    }
+
+    @Test
+    void validation_shouldAcceptDescriptionAtMaxLength() {
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            var config = TransactionCodeConfigDto.builder()
+                    .useTransactionCode(true)
+                    .description("a".repeat(300))
+                    .build();
+
+            assertThat(factory.getValidator().validate(config))
+                    .as("a description of 300 characters must be accepted")
+                    .isEmpty();
+        }
+    }
+
+    @Test
+    void validation_shouldRejectDescriptionAboveMaxLength() {
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            var config = TransactionCodeConfigDto.builder()
+                    .useTransactionCode(true)
+                    .description("a".repeat(301))
+                    .build();
+
+            assertThat(factory.getValidator().validate(config))
+                    .as("a description longer than 300 characters must be rejected")
+                    .isNotEmpty()
+                    .allSatisfy(violation -> {
+                        assertThat(violation.getPropertyPath().toString()).isEqualTo("description");
+                        assertThat(violation.getMessage())
+                                .isEqualTo("The description must not exceed 300 characters");
+                    });
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("mappers")
+    void validation_shouldRejectNullLengthFromJson(String configuration, JsonMapper mapper) {
+        var request = mapper.readValue("""
+                {"tx_code_config": {"use_tx_code": true, "length": null, "input_mode": "numeric"}}
+                """, CreateCredentialOfferRequestDto.class);
+
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            assertThat(factory.getValidator().validate(request))
+                    .as("explicit null length must be rejected (mapper: %s)", configuration)
+                    .isNotEmpty();
+        }
+    }
+
     @Test
     void builder_shouldApplyDefaultLength_whenLengthIsNotSet() {
         var config = TransactionCodeConfigDto.builder().useTransactionCode(true).build();
@@ -119,5 +228,22 @@ class TransactionCodeConfigDtoTest {
         assertThat(config.getLength()).isEqualTo(6);
         assertThat(config.getInputMode()).isEqualTo(INPUT_MODE_NUMERIC);
         assertThat(config.isUseTransactionCode()).isTrue();
+    }
+
+    private static Stream<Arguments> invalidLengths() {
+        return Stream.of(
+                Arguments.of(INPUT_MODE_NUMERIC, 0),
+                Arguments.of(INPUT_MODE_NUMERIC, -1),
+                Arguments.of(INPUT_MODE_NUMERIC, 19),
+                Arguments.of(INPUT_MODE_NUMERIC, 20),
+                Arguments.of(INPUT_MODE_TEXT, 0),
+                Arguments.of(INPUT_MODE_TEXT, -1),
+                Arguments.of(INPUT_MODE_TEXT, 19)
+        );
+    }
+
+    private static JsonMapper.Builder jsonMapper() {
+        return JsonMapper.builder()
+                .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES);
     }
 }
