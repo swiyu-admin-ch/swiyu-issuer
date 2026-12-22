@@ -6,7 +6,6 @@ spring:
           jws-algorithms:
             - ES256
             - ES512
-            - Ed25519
   jackson:
     # Jackson 3 (default in Spring Boot 4) requires explicit config to use no-args constructor + setters.
     # USE_PROPERTIES_BASED matches Jackson 2 default behavior, needed for Lombok @Data + @Builder DTOs.

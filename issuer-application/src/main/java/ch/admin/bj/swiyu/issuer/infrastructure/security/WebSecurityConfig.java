@@ -22,6 +22,10 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableMethodSecurity
 @RequiredArgsConstructor
 public class WebSecurityConfig {
+    private static final String RESOURCE_SERVER_CONFIGURATION_HINT = "Configure an OAuth2 resource server with "
+            + "SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI (or ..._JWKSETURI / ..._PUBLICKEYLOCATION) "
+            + "or SPRING_SECURITY_OAUTH2_RESOURCESERVER_OPAQUETOKEN_INTROSPECTIONURI, ..._CLIENTID and ..._CLIENTSECRET, "
+            + "or set %s=false to disable OAuth2 for these endpoints.";
     private final OAuth2ResourceServerProperties oAuth2ResourceServerProperties;
     private final ManagementEndpointSecurityProperties managementEndpointSecurityProperties;
     private final MonitoringEndpointSecurityProperties monitoringEndpointSecurityProperties;
@@ -41,7 +45,6 @@ public class WebSecurityConfig {
     private static void requireAuthorization(HttpSecurity http, String... paths) {
         http.securityMatchers(matchers -> matchers.requestMatchers(paths)).csrf(AbstractHttpConfigurer::disable).authorizeHttpRequests(authorize -> authorize.anyRequest().authenticated());
     }
-
 
     @Bean
     @Order(98)
@@ -64,8 +67,8 @@ public class WebSecurityConfig {
 
     @Bean
     @Order(100)
-    public SecurityFilterChain managmentSecurityFilterChain(HttpSecurity http) throws Exception {
-        if (!hasAnyOAuthProperty()) {
+    public SecurityFilterChain managmentSecurityFilterChain(HttpSecurity http) {
+        if (!hasAnyOAuthProperty() && !managementEndpointSecurityProperties.isOauthResourceServerEnabled()) {
             return allowAccessTo(http, "/management/**").build();
         }
         requireAuthorization(http, "/management/**");
@@ -102,11 +105,6 @@ public class WebSecurityConfig {
     private boolean hasAnyOAuthProperty() {
         return hasOAuthJwtProperty() || hasOAuthOpaqueTokenProperty();
     }
-
-    private static final String RESOURCE_SERVER_CONFIGURATION_HINT = "Configure an OAuth2 resource server with "
-            + "SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI (or ..._JWKSETURI / ..._PUBLICKEYLOCATION) "
-            + "or SPRING_SECURITY_OAUTH2_RESOURCESERVER_OPAQUETOKEN_INTROSPECTIONURI, ..._CLIENTID and ..._CLIENTSECRET, "
-            + "or set %s=false to disable OAuth2 for these endpoints.";
 
     private void addOAuthAuthorization(HttpSecurity http, boolean dpopResourceServerEnabled,
                                        String endpoints, String enabledEnvironmentVariable) {
