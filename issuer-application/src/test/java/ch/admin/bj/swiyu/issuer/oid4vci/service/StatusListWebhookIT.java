@@ -213,11 +213,9 @@ class StatusListWebhookIT {
     }
 
     /**
-     * Reads all callback events without a pessimistic write lock.
-     * {@link CallbackEventRepository#findAll()} uses {@code PESSIMISTIC_WRITE} which requires an
-     * active read-write transaction – not available in a plain test method context.
+     * Reads all callback events without taking any lock.
      * {@link CallbackEventRepository#findAllByTimestampBefore(java.time.Instant)} has no lock
-     * and is therefore safe to call here.
+     * and is therefore safe to call in a plain test method context.
      */
     private List<CallbackEvent> findAllCallbackEvents() {
         return callbackEventRepository.findAllByTimestampBefore(Instant.now().plus(1, ChronoUnit.HOURS));
