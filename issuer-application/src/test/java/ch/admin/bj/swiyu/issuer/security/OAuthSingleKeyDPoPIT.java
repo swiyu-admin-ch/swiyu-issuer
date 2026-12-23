@@ -1,6 +1,9 @@
 package ch.admin.bj.swiyu.issuer.security;
 
 import ch.admin.bj.swiyu.issuer.PostgreSQLContainerInitializer;
+import ch.admin.bj.swiyu.issuer.domain.oauth.DPoPCacheEntry;
+import ch.admin.bj.swiyu.issuer.domain.oauth.DPoPCacheEntryRepository;
+import ch.admin.bj.swiyu.issuer.service.dpop.DemonstratingProofOfPossessionCacheService;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -32,12 +35,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -67,6 +72,12 @@ class OAuthSingleKeyDPoPIT {
 
     @Autowired
     private MockMvc mvc;
+
+    @Autowired
+    private DPoPCacheEntryRepository dPoPCacheEntryRepository;
+
+    @Autowired
+    private DemonstratingProofOfPossessionCacheService dPoPCacheService;
 
     @BeforeAll
     static void setupKey() throws Exception {
@@ -120,8 +131,12 @@ class OAuthSingleKeyDPoPIT {
     }
 
     private static String createDPoPProof(String method, String httpUri, String accessToken) throws Exception {
+        return createDPoPProof(method, httpUri, accessToken, UUID.randomUUID().toString());
+    }
+
+    private static String createDPoPProof(String method, String httpUri, String accessToken, String jti) throws Exception {
         var jwtClaims = new JWTClaimsSet.Builder()
-                .jwtID(UUID.randomUUID().toString())
+                .jwtID(jti)
                 .issueTime(new Date())
                 .claim("htm", method)
                 .claim("htu", httpUri)
@@ -151,6 +166,61 @@ class OAuthSingleKeyDPoPIT {
                         .header("Authorization", "DPoP " + accessToken)
                         .header("DPoP", proof))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void testManagementEndpoint_whenDPoPProofIsReplayed() throws Exception {
+        var accessToken = createDPoPBoundAccessToken();
+        var randomUUID = UUID.randomUUID();
+        var uri = STATUS_BASE_URL + "/" + randomUUID;
+        var jti = UUID.randomUUID().toString();
+        var proof = createDPoPProof("GET", MOCK_MVC_BASE_URL + uri, accessToken, jti);
+
+        mvc.perform(get(uri)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", proof))
+                .andExpect(status().isNotFound());
+
+        var cachedEntry = dPoPCacheEntryRepository.findById(base64UrlSha256(jti));
+        assertThat(cachedEntry).isPresent();
+        assertThat(cachedEntry.get().getJwkThumbprint())
+                .isEqualTo(businessIssuerKey.toPublicJWK().computeThumbprint().toString());
+        assertThat(cachedEntry.get().getIssuedAt()).isNotNull();
+        assertThat(cachedEntry.get().getExpiresAt()).isAfter(cachedEntry.get().getIssuedAt());
+
+        mvc.perform(get(uri)
+                        .header("Authorization", "DPoP " + accessToken)
+                        .header("DPoP", proof))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void testDPoPCacheCleanupDeletesOnlyExpiredEntries() {
+        var expiredKey = "expired-" + UUID.randomUUID();
+        var activeKey = "active-" + UUID.randomUUID();
+        var now = Instant.now();
+        dPoPCacheEntryRepository.save(DPoPCacheEntry.builder()
+                .key(expiredKey)
+                .jwkThumbprint("expired-thumbprint")
+                .issuedAt(now.minusSeconds(120))
+                .expiresAt(now.minusSeconds(1))
+                .build());
+        dPoPCacheEntryRepository.save(DPoPCacheEntry.builder()
+                .key(activeKey)
+                .jwkThumbprint("active-thumbprint")
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(3600))
+                .build());
+
+        try {
+            dPoPCacheService.cleanExpiredEntries();
+
+            assertThat(dPoPCacheEntryRepository.findById(expiredKey)).isEmpty();
+            assertThat(dPoPCacheEntryRepository.findById(activeKey)).isPresent();
+        } finally {
+            dPoPCacheEntryRepository.deleteByCacheKey(expiredKey);
+            dPoPCacheEntryRepository.deleteByCacheKey(activeKey);
+        }
     }
 
     @Test
