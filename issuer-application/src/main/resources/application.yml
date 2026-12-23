@@ -188,6 +188,8 @@ application:
 
   # Set dpop to be mandatory. Changing this default may break interoperability with the wallet and/or impact security.
   dpop-enforce: true # swiss-profile requires DPoP. Do NOT disable in production!
+  # Interval in seconds between cleanup runs for expired DPoP replay cache entries
+  dpop-cache-cleanup-interval-seconds: ${DPOP_CACHE_CLEANUP_INTERVAL_SECONDS:30}
 
   template-replacement: # Hash Map of Values replaced in the templating
     external-url: "${EXTERNAL_URL:}" # URL under which this service can be reached from the web

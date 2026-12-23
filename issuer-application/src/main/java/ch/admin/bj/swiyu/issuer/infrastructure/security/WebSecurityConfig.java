@@ -1,8 +1,11 @@
 package ch.admin.bj.swiyu.issuer.infrastructure.security;
 
 import ch.admin.bj.swiyu.issuer.common.exception.ConfigurationException;
+import ch.admin.bj.swiyu.issuer.domain.oauth.DPoPCache;
+import ch.admin.bj.swiyu.issuer.domain.oauth.DPoPCacheEntryRepository;
 import ch.admin.bj.swiyu.issuer.infrastructure.config.ManagementEndpointSecurityProperties;
 import ch.admin.bj.swiyu.issuer.infrastructure.config.MonitoringEndpointSecurityProperties;
+import com.nimbusds.jose.proc.DefaultJOSEObjectTypeVerifier;
 import io.micrometer.common.util.StringUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties;
@@ -15,7 +18,15 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.oauth2.server.resource.OAuth2ResourceServerConfigurer;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.jwt.DPoPProofContext;
+import org.springframework.security.oauth2.jwt.DPoPProofJwtDecoderFactory;
+import org.springframework.security.oauth2.jwt.DPoPProofReplayValidator;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.web.SecurityFilterChain;
+
+import java.util.List;
+import java.util.function.Function;
 
 @Configuration
 @EnableWebSecurity
@@ -29,6 +40,7 @@ public class WebSecurityConfig {
     private final OAuth2ResourceServerProperties oAuth2ResourceServerProperties;
     private final ManagementEndpointSecurityProperties managementEndpointSecurityProperties;
     private final MonitoringEndpointSecurityProperties monitoringEndpointSecurityProperties;
+    private final DPoPCacheEntryRepository dPoPCacheEntryRepository;
 
     private static HttpSecurity allowAccessTo(HttpSecurity http, String... paths) {
         return http
@@ -68,7 +80,7 @@ public class WebSecurityConfig {
     @Bean
     @Order(100)
     public SecurityFilterChain managmentSecurityFilterChain(HttpSecurity http) {
-        if (!hasAnyOAuthProperty() && !managementEndpointSecurityProperties.isOauthResourceServerEnabled()) {
+        if (!managementEndpointSecurityProperties.isOauthResourceServerEnabled()) {
             return allowAccessTo(http, "/management/**").build();
         }
         requireAuthorization(http, "/management/**");
@@ -98,13 +110,13 @@ public class WebSecurityConfig {
 
     private void addOptionalDPoP(boolean dpopEnabled, OAuth2ResourceServerConfigurer<HttpSecurity> oauth2) {
         if (dpopEnabled) {
-            oauth2.dPoP(Customizer.withDefaults());
+            DPoPProofReplayValidator dPoPProofReplayValidator = new DPoPProofReplayValidator(new DPoPCache(dPoPCacheEntryRepository));
+            var dPoPProofJwtDecoderFactory = new DPoPProofJwtDecoderFactory();
+            dPoPProofJwtDecoderFactory.setJwtValidatorFactory(DPoPProofJwtDecoderFactory.createDefaultJwtValidatorFactory(List.of(dPoPProofReplayValidator)));
+            oauth2.dPoP(dpop -> dpop.dPoPProofVerifierFactory(dPoPProofJwtDecoderFactory));
         }
     }
 
-    private boolean hasAnyOAuthProperty() {
-        return hasOAuthJwtProperty() || hasOAuthOpaqueTokenProperty();
-    }
 
     private void addOAuthAuthorization(HttpSecurity http, boolean dpopResourceServerEnabled,
                                        String endpoints, String enabledEnvironmentVariable) {

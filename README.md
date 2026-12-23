@@ -403,6 +403,13 @@ Other properties as defined by spring can be used.
 DPoP-bound access tokens (RFC 9449) are optionally supported in addition to Bearer tokens. The authorization server must
 then issue DPoP-bound tokens (`cnf.jkt` claim, or `cnf.jkt` in the introspection response for opaque tokens).
 
+If the service runs behind a TLS proxy, the proxy must send the `X-Forwarded-*` headers. Outside Kubernetes, also set
+`SERVER_FORWARD_HEADERS_STRATEGY=native`, otherwise valid DPoP proofs are rejected with a 401.
+
+| Variable                            | Description                                                                                 | Type    |
+|-------------------------------------|---------------------------------------------------------------------------------------------|---------|
+| DPOP_CACHE_CLEANUP_INTERVAL_SECONDS | Interval in seconds between cleanup runs for expired DPoP replay cache entries. Default: 30 | Integer |
+
 ##### Multitenancy
 
 Multitenancy is not supported. For management interactions the generic issuer expects all requests to come from the
@@ -566,6 +573,8 @@ In our deployment we can set the value by adding in the environment variable
 #### Allowed Issuer Metadata config values
 
 > The paths specified below are referring to the json structure of the credential issuer metadata as specified in
+>
+>
 >
 >
 >

@@ -1,5 +1,6 @@
 package ch.admin.bj.swiyu.issuer.infrastructure.security;
 
+import ch.admin.bj.swiyu.issuer.domain.oauth.DPoPCacheEntryRepository;
 import ch.admin.bj.swiyu.issuer.infrastructure.config.ManagementEndpointSecurityProperties;
 import ch.admin.bj.swiyu.issuer.infrastructure.config.MonitoringBasicAuthProperties;
 import ch.admin.bj.swiyu.issuer.infrastructure.config.MonitoringEndpointSecurityProperties;
@@ -9,6 +10,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.charset.StandardCharsets;
@@ -40,6 +42,9 @@ class MonitoringSecurityConfigTest {
 
     @Autowired
     private MockMvc mvc;
+
+    @MockitoBean
+    private DPoPCacheEntryRepository dPoPCacheEntryRepository;
 
     private static String basicAuth(String username, String password) {
         final String credentials = "%s:%s".formatted(username, password);
