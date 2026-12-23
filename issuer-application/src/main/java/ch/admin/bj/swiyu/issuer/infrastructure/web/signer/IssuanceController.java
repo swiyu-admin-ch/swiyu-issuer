@@ -178,7 +178,7 @@ public class IssuanceController {
     @PostMapping(value = {"/credential"}, produces = {MediaType.APPLICATION_JSON_VALUE, CredentialEnvelopeDto.APPLICATION_JWT_VALUE})
     @Operation(
             summary = "Collect credential associated with the bearer token with the requested credential properties.",
-            description = "Issues a credential for a given bearer token and credential request. Supports API versioning via SWIYU-API-Version header. Returns the issued credential in JSON or JWT format.",
+            description = "Issues a credential for a given bearer token and credential request.",
             parameters = {
                     @Parameter(
                             name = "Authorization",
