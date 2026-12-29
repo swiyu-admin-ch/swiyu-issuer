@@ -26,7 +26,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/issuer_db
 
   postgres:
-    image: postgres:15-alpine
+    image: postgres:19-alpine
     environment:
       POSTGRES_USER: issuer_mgmt_user
       POSTGRES_PASSWORD: secret
