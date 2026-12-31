@@ -56,7 +56,7 @@
         <generic-java-lib.version>4.0.0</generic-java-lib.version>
         <pact.version>4.7.7</pact.version>
         <!-- Fixes CVE-2026-13006 -->
-        <logback-core.version>1.6.8</logback-core.version>
+        <logback-core.version>1.6.10</logback-core.version>
 
         <!-- Fixes CVE-2026-89425 and SNYK-JAVA-COMFASTERXMLJACKSONCORE-24426171 -->
         <jackson.version>2.23.1</jackson.version>
